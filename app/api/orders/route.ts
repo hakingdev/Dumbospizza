@@ -54,6 +54,7 @@ import { getLoyaltyRules, computeMaxRedeemablePoints } from '../../../lib/loyalt
 import { hydrateSizeVariationStates } from '../../../lib/size-variation-sync';
 import { hasConfiguredRegularSizes } from '../../../lib/product-pricing';
 import { soldOutOrderMessage } from '../../../lib/menu-stop/state';
+import { isPaymentMethodEnabled } from '../../../lib/payments/method-groups';
 
 /**
  * Тариф доставки заказа. Источник правды — зона в БД (клиент прислал её id),
@@ -119,6 +120,19 @@ export async function POST(request: NextRequest) {
 
     // Parse the request body
     const orderData = await request.json();
+
+    // Рубильник способов оплаты (lib/payments/method-groups): выключенный метод
+    // не принимаем, даже если клиент прислал его из старой корзины/приложения.
+    if (!isPaymentMethodEnabled(orderData.paymentMethod)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Diese Zahlungsart ist derzeit nicht verfügbar. Bitte wählen Sie Barzahlung.',
+          code: 'PAYMENT_METHOD_DISABLED',
+        },
+        { status: 400 }
+      );
+    }
 
     // Check if orders are currently blocked
     const storeSettings = await getSetting<Record<string, any>>('storeSettings', {});

@@ -43,7 +43,10 @@ import { normalizeFreeDeliveryThreshold } from '../../../lib/delivery/delivery-f
 import { NoTranslate } from '../../../components/NoTranslate'
 import { trackMetaEvent } from '../../../lib/analytics/meta-pixel'
 import {
+  DEFAULT_PAYMENT_METHOD,
+  PAYMENT_METHODS_ENABLED,
   isOnlineCheckoutMethod,
+  isPaymentMethodEnabled,
   resolveVisibleGroups,
   type CheckoutPaymentMethod,
   type OnlineMethodId,
@@ -135,9 +138,11 @@ export default function CheckoutPage() {
   const [deliveryType, setDeliveryType] = useState(state.deliveryType || 'delivery')
   const [deliveryZones, setDeliveryZones] = useState<DeliveryZone[]>([])
   const [deliveryZone, setDeliveryZone] = useState(state.deliveryZone || '')
-  const [paymentMethod, setPaymentMethod] = useState<CheckoutPaymentMethod>(
-    (state.paymentMethod as CheckoutPaymentMethod) || 'card'
-  )
+  const [paymentMethod, setPaymentMethod] = useState<CheckoutPaymentMethod>(() => {
+    const saved = state.paymentMethod as CheckoutPaymentMethod | undefined
+    // Сохранённый в корзине метод мог быть выключен рубильником — не тащим его.
+    return saved && isPaymentMethodEnabled(saved) ? saved : DEFAULT_PAYMENT_METHOD
+  })
   const [termsAccepted, setTermsAccepted] = useState(false)
   // SMS-Marketing-Einwilligung — отдельная, необязательная, по умолчанию НЕ отмечена.
   const [smsConsent, setSmsConsent] = useState(false)
@@ -521,9 +526,11 @@ export default function CheckoutPage() {
   // правды — lib/payments/method-groups). PayPal-пункт от SumUp не зависит.
   const visibleGroups = useMemo(
     () =>
-      resolveVisibleGroups(availableSumUpIds, {
-        paypalConfigured: Boolean(process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID),
-      }),
+      PAYMENT_METHODS_ENABLED.online
+        ? resolveVisibleGroups(availableSumUpIds, {
+            paypalConfigured: Boolean(process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID),
+          })
+        : [],
     [availableSumUpIds]
   )
 
@@ -532,7 +539,9 @@ export default function CheckoutPage() {
   // отправить заказ с невидимым методом.
   useEffect(() => {
     if (isOnlineCheckoutMethod(paymentMethod) && !visibleGroups.some((g) => g.id === paymentMethod)) {
-      setPaymentMethod('card')
+      setPaymentMethod(DEFAULT_PAYMENT_METHOD)
+    } else if (!isPaymentMethodEnabled(paymentMethod)) {
+      setPaymentMethod(DEFAULT_PAYMENT_METHOD)
     }
   }, [paymentMethod, visibleGroups])
 
@@ -1791,6 +1800,7 @@ export default function CheckoutPage() {
                     )}
                   </label>
                   
+                  {PAYMENT_METHODS_ENABLED.card && (
                   <label className={`flex items-center p-4 border rounded-lg cursor-pointer ${
                     paymentMethod === 'card' 
                       ? 'border-primary-600 bg-primary-50'
@@ -1825,6 +1835,7 @@ export default function CheckoutPage() {
                       <Check className="h-5 w-5 ml-auto text-primary-600" />
                     )}
                   </label>
+                  )}
 
                   {/* Онлайн-группы из METHOD_GROUPS × allowlist SumUp (плоский
                       список): один клик — один метод, после «Bezahlen» сразу
