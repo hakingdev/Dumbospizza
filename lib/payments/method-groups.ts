@@ -22,6 +22,32 @@ export type OnlineMethodId = 'online' | 'paypal' | 'sepa';
 
 export type CheckoutPaymentMethod = 'cash' | 'card' | OnlineMethodId;
 
+/**
+ * Рубильник способов оплаты. Временно принимаем только наличные:
+ *  - card   — «Kartenzahlung bei Lieferung/Abholung» (терминал у курьера/на кассе);
+ *  - online — все онлайн-группы разом (SumUp: Karte/Apple Pay/Google Pay, PayPal, SEPA).
+ * Чтобы вернуть оплату — поставить true. Действует и в чекауте, и на сервере
+ * (POST /api/orders отклоняет выключенный метод).
+ */
+export const PAYMENT_METHODS_ENABLED = {
+  cash: true,
+  card: false,
+  online: false,
+} as const;
+
+/** Включён ли способ оплаты (значение paymentMethod заказа или radio чекаута). */
+export function isPaymentMethodEnabled(method: string | undefined): boolean {
+  if (method === 'cash') return PAYMENT_METHODS_ENABLED.cash;
+  if (method === 'card') return PAYMENT_METHODS_ENABLED.card;
+  if (isOnlineCheckoutMethod(method)) return PAYMENT_METHODS_ENABLED.online;
+  return false;
+}
+
+/** Метод по умолчанию: карта у курьера, если включена, иначе наличные. */
+export const DEFAULT_PAYMENT_METHOD: CheckoutPaymentMethod = PAYMENT_METHODS_ENABLED.card
+  ? 'card'
+  : 'cash';
+
 export interface MethodGroup {
   id: OnlineMethodId;
   provider: 'sumup' | 'paypal';
