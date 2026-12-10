@@ -3,12 +3,13 @@
 import Link from 'next/link'
 import { useState, useEffect } from 'react'
 import { usePathname } from 'next/navigation'
-import { ShoppingCart, Menu, X, User, Phone } from 'lucide-react'
+import { ShoppingCart, Menu, X, User, Phone, Search } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import { useHalloween } from './halloween/HalloweenProvider'
 import { useLanguage } from '../lib/contexts/LanguageContext'
 import { loadTranslation } from '../lib/i18n'
 import { useCart } from '../lib/contexts/CartContext'
+import { useQuickSearch } from '../lib/contexts/QuickSearchContext'
 import { CartModal } from './cart/CartModal'
 import { DEFAULT_STORE_PHONE, phoneToTelHref } from '../lib/store-phone'
 import { trackGoogleAdsPhoneCall } from '../lib/analytics/google-ads'
@@ -30,6 +31,7 @@ export function Header() {
   const { language } = useLanguage();
   const [t, setT] = useState<any>(() => (k: string, fallback?: string) => fallback ?? k);
   const { cartItemsCount } = useCart();
+  const { openQuickSearch, prefetchCatalog } = useQuickSearch();
   const pathname = usePathname();
 
   // Menü bei Seitenwechsel schließen (z. B. Klick auf einen Punkt oder Zurück-Taste).
@@ -124,8 +126,38 @@ export function Header() {
             </nav>
             
             {/* Action Buttons */}
-            <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
               {halloween.night && <HalloweenSoundButton />}
+              {/* Мобильная иконка поиска */}
+              <button
+                type="button"
+                onClick={() => openQuickSearch()}
+                onMouseEnter={prefetchCatalog}
+                onFocus={prefetchCatalog}
+                className="flex h-12 w-12 items-center justify-center rounded-full text-gray-700 transition-all hover:bg-primary-50 hover:text-primary-600 xl:hidden"
+                title={t('search.open', 'Gerichte suchen')}
+                aria-label={t('search.open', 'Gerichte suchen')}
+              >
+                <Search className="h-[22px] w-[22px] shrink-0" aria-hidden="true" />
+              </button>
+
+              {/* Десктопное живое поле поиска: можно кликнуть или сразу начать печатать букву/цифру */}
+              <div className="hidden h-11 w-60 items-center gap-2.5 rounded-full border border-primary-200/80 bg-primary-50/70 px-4 transition-all focus-within:border-primary-400 focus-within:bg-white hover:border-primary-300 hover:bg-primary-50 xl:flex">
+                <Search className="h-4 w-4 shrink-0 text-primary-600" aria-hidden="true" />
+                <input
+                  type="text"
+                  inputMode="search"
+                  value=""
+                  onClick={() => openQuickSearch()}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val) openQuickSearch(val);
+                  }}
+                  placeholder={t('search.header_placeholder', 'Pizza, Sushi suchen…')}
+                  aria-label={t('search.header_placeholder', 'Pizza, Sushi suchen…')}
+                  className="min-w-0 flex-1 cursor-pointer bg-transparent text-sm text-gray-800 placeholder:text-gray-500 focus:cursor-text focus:outline-none"
+                />
+              </div>
               <Link
                 href="/account"
                 className="hidden h-12 w-12 items-center justify-center rounded-full text-gray-700 transition-colors hover:bg-primary-50 hover:text-primary-600 md:flex"

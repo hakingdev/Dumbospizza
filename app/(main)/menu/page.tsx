@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Search } from 'lucide-react';
 import { ProductCard } from '../../../components/product-card';
 import { CategoryHoursBadge } from '../../../components/CategoryHoursBadge';
 import { useLanguage } from '../../../lib/contexts/LanguageContext';
+import { useQuickSearch } from '../../../lib/contexts/QuickSearchContext';
 import { loadTranslation } from '../../../lib/i18n';
 import {
   countBySubcategory,
@@ -106,6 +108,7 @@ export default function MenuPage() {
   const [products, setProducts] = useState<ApiProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const { language } = useLanguage();
+  const { openQuickSearch } = useQuickSearch();
   const [t, setT] = useState<any>(() => (k: string, fallback?: string) => fallback ?? k);
 
   const [activeSlug, setActiveSlug] = useState<string>('');
@@ -243,8 +246,28 @@ export default function MenuPage() {
 
   return (
     <div>
-      <div className="container mx-auto px-4 pt-10 pb-4">
-        <h1 className="text-4xl font-bold">{t('menu.title', 'Unsere Speisekarte')}</h1>
+      <div className="container mx-auto px-4 pt-10 pb-5">
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <h1 className="text-4xl font-bold">{t('menu.title', 'Unsere Speisekarte')}</h1>
+          <div className="group flex h-12 w-full items-center gap-3 rounded-2xl border border-primary-200/80 bg-primary-50/60 px-4 shadow-sm transition-all focus-within:border-primary-500 focus-within:bg-white hover:border-primary-400 hover:bg-white hover:shadow md:w-80 lg:w-96">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white text-primary-600 shadow-sm ring-1 ring-primary-100 transition-colors group-hover:bg-primary-600 group-hover:text-white">
+              <Search className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <input
+              type="text"
+              inputMode="search"
+              value=""
+              onClick={() => openQuickSearch()}
+              onChange={(e) => {
+                const val = e.target.value;
+                if (val) openQuickSearch(val);
+              }}
+              placeholder={t('search.placeholder_short', 'Gericht oder Zutat suchen…')}
+              aria-label={t('search.open', 'Gerichte suchen')}
+              className="min-w-0 flex-1 cursor-pointer bg-transparent text-sm font-medium text-gray-800 placeholder:text-gray-500 focus:cursor-text focus:outline-none"
+            />
+          </div>
+        </div>
       </div>
 
       {/* Klebrige Kategorie-Leiste — top wird per JS auf die Header-Höhe gesetzt */}

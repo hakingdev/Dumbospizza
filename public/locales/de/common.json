@@ -573,5 +573,22 @@
     "types": "JPG, PNG bis 5MB",
     "url_placeholder": "Oder Bild-URL eingeben"
   },
-  "order": "Bestellung"
+  "order": "Bestellung",
+  "search": {
+    "open": "Gerichte suchen",
+    "label": "Gerichte durchsuchen",
+    "header_placeholder": "Pizza, Sushi suchen…",
+    "placeholder": "Worauf haben Sie Lust? Pizza, Sushi, Zutaten…",
+    "placeholder_short": "Gericht oder Zutat suchen…",
+    "clear": "Suchfeld leeren",
+    "close": "Suche schließen",
+    "loading": "Speisekarte wird geladen…",
+    "error": "Gerichte konnten nicht geladen werden.",
+    "popular_tab": "Beliebt",
+    "popular_heading": "Beliebte Gerichte",
+    "results_heading": "Gefundene Gerichte",
+    "no_results": "Keine Gerichte für „{query}“ gefunden",
+    "no_results_hint": "Probieren Sie einen anderen Namen oder eine Zutat wie Salami, Mozzarella oder Lachs.",
+    "reset": "Beliebte Gerichte anzeigen"
+  }
 }

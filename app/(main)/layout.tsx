@@ -4,6 +4,7 @@ import CookieConsent from '../../components/CookieConsent';
 import PromotionsModal from '../../components/promotions/PromotionsModal';
 import PromotionOfferManager from '../../components/promotions/PromotionOfferManager';
 import GiftThresholdReminder from '../../components/promotions/GiftThresholdReminder';
+import { QuickSearchProvider } from '../../lib/contexts/QuickSearchContext';
 
 export default function MainLayout({
   children,
@@ -11,7 +12,7 @@ export default function MainLayout({
   children: React.ReactNode;
 }) {
   return (
-    <>
+    <QuickSearchProvider>
       <Header />
       <main className="min-h-screen">
         {children}
@@ -21,7 +22,7 @@ export default function MainLayout({
       <PromotionsModal />
       <PromotionOfferManager />
       <GiftThresholdReminder />
-    </>
+    </QuickSearchProvider>
   );
 }
 
