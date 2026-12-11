@@ -110,7 +110,7 @@ export function Header() {
             </Link>
             
             {/* Desktop Navigation */}
-            <nav className="hidden lg:flex items-center space-x-8">
+            <nav className="hidden items-center whitespace-nowrap lg:flex lg:space-x-6 xl:space-x-7">
               <Link href="/menu" className="text-gray-700 hover:text-primary-600 font-medium transition-colors">
                 {t('nav.menu', 'Speisekarte')}
               </Link>
@@ -142,7 +142,7 @@ export function Header() {
               </button>
 
               {/* Десктопное живое поле поиска: можно кликнуть или сразу начать печатать букву/цифру */}
-              <div className="hidden h-11 w-60 items-center gap-2.5 rounded-full border border-primary-200/80 bg-primary-50/70 px-4 transition-all focus-within:border-primary-400 focus-within:bg-white hover:border-primary-300 hover:bg-primary-50 xl:flex">
+              <div className="hidden h-11 w-52 items-center gap-2.5 rounded-full border border-primary-200/80 bg-primary-50/70 px-3.5 transition-all focus-within:border-primary-400 focus-within:bg-white hover:border-primary-300 hover:bg-primary-50 xl:flex 2xl:w-60 2xl:px-4">
                 <Search className="h-4 w-4 shrink-0 text-primary-600" aria-hidden="true" />
                 <input
                   type="text"

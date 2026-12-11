@@ -2,7 +2,17 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Dialog } from '@headlessui/react';
-import { Search, X, Plus, Sparkles } from 'lucide-react';
+import {
+  CakeSlice,
+  CupSoda,
+  Pizza,
+  Plus,
+  Search,
+  Sparkles,
+  UtensilsCrossed,
+  Wine,
+  X,
+} from 'lucide-react';
 import { cachedJson } from '../../lib/client-cache';
 import { useLanguage } from '../../lib/contexts/LanguageContext';
 import { useKitchenBlocks } from '../../lib/contexts/KitchenBlocksContext';
@@ -21,7 +31,9 @@ import {
   buildQuickSearchIndex,
   extractProductCategoryId,
   getProductCategoryLabel,
+  getProductSubcategoryLabel,
   getSuggestedProducts,
+  isOrderableInCatalog,
   searchIndexedProducts,
   tokenizeSearchQuery,
   type QuickSearchIndexedItem,
@@ -59,6 +71,35 @@ function readCategoryMeta(cat: QuickSearchProduct['category']): {
   };
 }
 
+type CategoryVisualKind = 'wine' | 'drink' | 'dessert' | 'pizza' | 'food';
+
+function detectCategoryVisualKind(cat: QuickSearchProduct['category']): CategoryVisualKind {
+  const meta = readCategoryMeta(cat);
+  if (!meta) return 'food';
+  const key = `${meta.slug} ${meta.name}`.toLowerCase();
+  if (/\b(wein|wine|sekt|prosecco)\b/.test(key)) return 'wine';
+  if (/(getränk|getraenk|drink|bier|cola|wasser|saft|limo)/.test(key)) return 'drink';
+  if (/(dessert|nachtisch|tiramisu|eis|sweet|kuchen)/.test(key)) return 'dessert';
+  if (/pizza/.test(key)) return 'pizza';
+  return 'food';
+}
+
+function CategoryFallbackIcon({ kind }: { kind: CategoryVisualKind }) {
+  const cls = 'h-7 w-7 text-primary-500/80';
+  switch (kind) {
+    case 'wine':
+      return <Wine className={cls} aria-hidden="true" />;
+    case 'drink':
+      return <CupSoda className={cls} aria-hidden="true" />;
+    case 'dessert':
+      return <CakeSlice className={cls} aria-hidden="true" />;
+    case 'pizza':
+      return <Pizza className={cls} aria-hidden="true" />;
+    default:
+      return <UtensilsCrossed className={cls} aria-hidden="true" />;
+  }
+}
+
 /**
  * Мгновенная подсветка совпадения в названии блюда начиная уже с 1-й буквы или цифры.
  * Для одиночного символа подсвечиваем начало слова (чтобы не мигать случайной буквой в середине).
@@ -73,7 +114,6 @@ function highlightDishName(name: string, query: string): ReactNode {
     let idx = -1;
 
     if (lowerTok.length === 1) {
-      // Ищем символ в начале строки или сразу после пробела/дефиса/скобки
       for (let i = 0; i < lowerName.length; i++) {
         if (lowerName[i] === lowerTok && (i === 0 || /[\s\-/(]/.test(lowerName[i - 1]))) {
           idx = i;
@@ -143,9 +183,11 @@ export function QuickSearchModal({
   const [fallbackLoading, setFallbackLoading] = useState(false);
   const [fallbackError, setFallbackError] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [keyboardNav, setKeyboardNav] = useState(false);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const tabRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
 
   const hasExternalCatalog = preloadedProducts !== undefined;
 
@@ -164,9 +206,8 @@ export function QuickSearchModal({
     setQuery(initialQuery);
     setSelectedCategory('all');
     setActiveIndex(0);
+    setKeyboardNav(false);
 
-    // Если модалка открылась уже с первой набранной буквой/цифрой из поля на странице,
-    // ставим курсор строго в конец символа, чтобы следующие буквы дописывались следом.
     if (initialQuery) {
       requestAnimationFrame(() => {
         const el = inputRef.current;
@@ -225,14 +266,14 @@ export function QuickSearchModal({
 
   // Синхронный мгновенный поиск по индексу прямо в рендере (0 мс, без debounce).
   const matchedByQuery = useMemo(() => {
-    if (!trimmedQuery) return liveCatalog;
+    if (!trimmedQuery) return liveCatalog.filter(isOrderableInCatalog);
     return searchIndexedProducts(searchIndex, trimmedQuery, 48);
   }, [liveCatalog, searchIndex, trimmedQuery]);
 
   const categoryTabs = useMemo<CategoryTab[]>(() => {
     const map = new Map<string, CategoryTab>();
     for (const item of matchedByQuery) {
-      if (item.available === false) continue;
+      if (!isOrderableInCatalog(item)) continue;
       const meta = readCategoryMeta(item.category);
       if (!meta) continue;
       const existing = map.get(meta.slug);
@@ -276,6 +317,7 @@ export function QuickSearchModal({
 
   useEffect(() => {
     setActiveIndex(0);
+    setKeyboardNav(false);
   }, [trimmedQuery, selectedCategory]);
 
   useEffect(() => {
@@ -283,8 +325,10 @@ export function QuickSearchModal({
     const item = visibleItems[activeIndex];
     if (!item) return;
 
-    const el = itemRefs.current[activeIndex];
-    el?.scrollIntoView?.({ block: 'nearest' });
+    if (keyboardNav) {
+      const el = itemRefs.current[activeIndex];
+      el?.scrollIntoView?.({ block: 'nearest' });
+    }
 
     const isMiniBox =
       typeof item.category === 'object' &&
@@ -292,9 +336,17 @@ export function QuickSearchModal({
     if (!isMiniBox) {
       prefetchProduct(item._id);
     }
-  }, [isOpen, activeIndex, visibleItems]);
+  }, [isOpen, activeIndex, visibleItems, keyboardNav]);
 
   if (!isOpen) return null;
+
+  const handleSelectCategory = (nextSlug: string) => {
+    setSelectedCategory(nextSlug);
+    requestAnimationFrame(() => {
+      const btn = tabRefs.current.get(nextSlug);
+      btn?.scrollIntoView?.({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    });
+  };
 
   const triggerSelect = (product: QuickSearchProduct, buttonEl?: HTMLElement | null) => {
     let origin: { x: number; y: number } | null = null;
@@ -313,12 +365,14 @@ export function QuickSearchModal({
     if (e.key === 'ArrowDown') {
       if (visibleItems.length === 0) return;
       e.preventDefault();
+      setKeyboardNav(true);
       setActiveIndex((prev) => (prev + 1) % visibleItems.length);
       return;
     }
     if (e.key === 'ArrowUp') {
       if (visibleItems.length === 0) return;
       e.preventDefault();
+      setKeyboardNav(true);
       setActiveIndex((prev) => (prev - 1 + visibleItems.length) % visibleItems.length);
       return;
     }
@@ -335,6 +389,9 @@ export function QuickSearchModal({
       ? null
       : categoryTabs.find((c) => c.slug === selectedCategory)?.name ?? null;
 
+  const pillFocusClass =
+    'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1';
+
   return (
     <Dialog
       open
@@ -347,10 +404,10 @@ export function QuickSearchModal({
         aria-hidden="true"
       />
 
-      <div className="fixed inset-0 z-50 overflow-y-auto p-2.5 sm:p-6 md:pt-12">
-        <Dialog.Panel className="mx-auto flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-[26px] bg-[#faf7f2] shadow-[0_28px_80px_-16px_rgba(38,26,15,0.45)] ring-1 ring-primary-900/10">
+      <div className="fixed inset-0 z-50 flex items-start justify-center overflow-hidden p-2.5 sm:p-6 md:pt-10">
+        <Dialog.Panel className="mx-auto flex max-h-[calc(100dvh-1.25rem)] w-full max-w-3xl flex-col overflow-hidden rounded-3xl bg-[#faf7f2] shadow-[0_28px_80px_-16px_rgba(38,26,15,0.45)] ring-1 ring-primary-900/10 sm:max-h-[86dvh]">
           {/* Верхняя шапка с полем ввода и быстрыми категориями */}
-          <div className="border-b border-primary-200/70 bg-white px-4 pt-4 pb-3.5 sm:px-6 sm:pt-5">
+          <div className="shrink-0 border-b border-primary-200/70 bg-white px-4 pt-4 pb-3.5 sm:px-6 sm:pt-5 sm:pb-4">
             <div className="flex items-center gap-2.5">
               <div className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl bg-[#faf7f2] px-4 py-3 ring-1 ring-primary-200/90 transition-all focus-within:bg-white focus-within:ring-2 focus-within:ring-primary-600 focus-within:shadow-sm">
                 <Search className="h-5 w-5 shrink-0 text-primary-600" aria-hidden="true" />
@@ -365,7 +422,7 @@ export function QuickSearchModal({
                   aria-expanded={visibleItems.length > 0}
                   aria-controls="quick-search-results"
                   aria-activedescendant={
-                    visibleItems[activeIndex]
+                    keyboardNav && visibleItems[activeIndex]
                       ? `quick-search-option-${visibleItems[activeIndex]._id}`
                       : undefined
                   }
@@ -387,7 +444,7 @@ export function QuickSearchModal({
                       inputRef.current?.focus();
                     }}
                     aria-label={t('search.clear', 'Suchfeld leeren')}
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gray-200/80 text-gray-600 transition-colors hover:bg-gray-300 hover:text-gray-900"
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gray-200/80 text-gray-600 transition-colors hover:bg-gray-300 hover:text-gray-900 ${pillFocusClass}`}
                   >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -399,25 +456,29 @@ export function QuickSearchModal({
                 onClick={onClose}
                 aria-label={t('search.close', 'Suche schließen')}
                 title={t('search.close', 'Suche schließen')}
-                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#faf7f2] text-gray-600 ring-1 ring-primary-200/80 transition-colors hover:bg-primary-100/70 hover:text-gray-900"
+                className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#faf7f2] text-gray-600 ring-1 ring-primary-200/80 transition-colors hover:bg-primary-100/70 hover:text-gray-900 ${pillFocusClass}`}
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
 
-            {/* Быстрые пилюли категорий в один тап */}
+            {/* Быстрые пилюли категорий: на мобильных — плавная лента во всю ширину шапки,
+                на планшетах/десктопе — аккуратный перенос по строкам без обрезки у края блока */}
             {categoryTabs.length > 0 && (
-              <div className="scrollbar-hide -mx-1 mt-3 flex items-center gap-1.5 overflow-x-auto px-1 pb-0.5">
+              <div className="scrollbar-hide -mx-4 mt-3 flex items-center gap-1.5 overflow-x-auto px-4 py-1 sm:mx-0 sm:mt-3.5 sm:flex-wrap sm:overflow-visible sm:px-0 sm:py-0">
                 <button
+                  ref={(el) => {
+                    if (el) tabRefs.current.set('all', el);
+                  }}
                   type="button"
-                  onClick={() => setSelectedCategory('all')}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all sm:text-[13px] ${
+                  onClick={() => handleSelectCategory('all')}
+                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all sm:text-[13px] ${pillFocusClass} ${
                     selectedCategory === 'all'
                       ? 'bg-primary-600 text-white shadow-sm'
-                      : 'bg-[#faf7f2] text-gray-700 ring-1 ring-primary-200/70 hover:bg-primary-100/60'
+                      : 'bg-[#faf7f2] text-gray-700 ring-1 ring-inset ring-primary-200/80 hover:bg-primary-100/60'
                   }`}
                 >
-                  {!trimmedQuery && <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />}
+                  {!trimmedQuery && <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
                   <span>
                     {trimmedQuery
                       ? t('category.all', 'Alle')
@@ -439,14 +500,17 @@ export function QuickSearchModal({
                   return (
                     <button
                       key={tab.slug}
+                      ref={(el) => {
+                        if (el) tabRefs.current.set(tab.slug, el);
+                      }}
                       type="button"
                       onClick={() =>
-                        setSelectedCategory((prev) => (prev === tab.slug ? 'all' : tab.slug))
+                        handleSelectCategory(selectedCategory === tab.slug ? 'all' : tab.slug)
                       }
-                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all sm:text-[13px] ${
+                      className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all sm:text-[13px] ${pillFocusClass} ${
                         active
                           ? 'bg-primary-600 text-white shadow-sm'
-                          : 'bg-[#faf7f2] text-gray-700 ring-1 ring-primary-200/70 hover:bg-primary-100/60'
+                          : 'bg-[#faf7f2] text-gray-700 ring-1 ring-inset ring-primary-200/80 hover:bg-primary-100/60'
                       }`}
                     >
                       <span>{tab.name}</span>
@@ -470,7 +534,10 @@ export function QuickSearchModal({
           <div
             id="quick-search-results"
             role="listbox"
-            className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5"
+            onMouseMove={() => {
+              if (keyboardNav) setKeyboardNav(false);
+            }}
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5"
           >
             {loading && liveCatalog.length === 0 ? (
               <div className="py-16 text-center text-sm text-gray-500">
@@ -483,10 +550,10 @@ export function QuickSearchModal({
               </div>
             ) : visibleItems.length === 0 ? (
               <div className="mx-auto max-w-md rounded-2xl bg-white px-6 py-12 text-center shadow-sm ring-1 ring-primary-900/5">
-                <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-primary-50 text-2xl">
-                  🍕
+                <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-primary-50 text-primary-600">
+                  <Search className="h-5 w-5" aria-hidden="true" />
                 </div>
-                <p className="text-base font-bold text-gray-900">
+                <p className="break-words text-base font-bold text-gray-900">
                   {fillTemplate(
                     t('search.no_results', 'Keine Gerichte für „{query}“ gefunden'),
                     { query: trimmedQuery }
@@ -506,7 +573,7 @@ export function QuickSearchModal({
                       setSelectedCategory('all');
                       inputRef.current?.focus();
                     }}
-                    className="mt-5 inline-flex items-center rounded-full bg-primary-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary-700"
+                    className={`mt-5 inline-flex items-center rounded-full bg-primary-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary-700 ${pillFocusClass}`}
                   >
                     {t('search.reset', 'Beliebte Gerichte anzeigen')}
                   </button>
@@ -514,14 +581,14 @@ export function QuickSearchModal({
               </div>
             ) : (
               <>
-                <div className="mb-3 flex items-center justify-between px-0.5">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-primary-800/75">
+                <div className="mb-3 flex items-center justify-between gap-2 px-0.5">
+                  <h2 className="truncate text-xs font-bold uppercase tracking-wider text-primary-800/75">
                     {trimmedQuery
                       ? t('search.results_heading', 'Gefundene Gerichte')
                       : activeCategoryName || t('search.popular_heading', 'Beliebte Gerichte')}
                   </h2>
                   {trimmedQuery && (
-                    <span className="text-xs font-medium tabular-nums text-gray-500">
+                    <span className="shrink-0 text-xs font-medium tabular-nums text-gray-500">
                       {visibleItems.length}{' '}
                       {visibleItems.length === 1
                         ? t('cart.item_singular', 'Artikel')
@@ -533,8 +600,21 @@ export function QuickSearchModal({
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
                   {visibleItems.map((item, idx) => {
                     const isActive = idx === activeIndex;
+                    const showKeyboardRing = keyboardNav && isActive;
                     const categoryId = extractProductCategoryId(item.category);
-                    const categoryLabel = getProductCategoryLabel(item);
+                    const visualKind = detectCategoryVisualKind(item.category);
+                    const isBottleThumb = visualKind === 'wine' || visualKind === 'drink';
+                    const cardBadgeLabel =
+                      selectedCategory === 'all'
+                        ? getProductCategoryLabel(item)
+                        : getProductSubcategoryLabel(item);
+
+                    const rawDesc = (item.description || '').trim();
+                    const cleanDesc =
+                      rawDesc && rawDesc.toLowerCase() !== (item.name || '').trim().toLowerCase()
+                        ? rawDesc
+                        : '';
+
                     const displayPrice = getProductDisplayPrice(item);
                     const hasSizes = hasConfiguredRegularSizes(item);
 
@@ -567,57 +647,65 @@ export function QuickSearchModal({
                         aria-selected={isActive}
                         onMouseEnter={() => setActiveIndex(idx)}
                         onClick={(e) => triggerSelect(item, e.currentTarget)}
-                        className={`group flex w-full items-stretch gap-3.5 rounded-2xl bg-white p-3 text-left transition-all ${
-                          isActive
-                            ? 'shadow-md ring-2 ring-primary-500/80'
-                            : 'shadow-sm ring-1 ring-primary-900/[0.07] hover:shadow-md hover:ring-primary-300'
+                        className={`group flex min-w-0 w-full items-stretch gap-3.5 overflow-hidden rounded-2xl bg-white p-3 text-left transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+                          showKeyboardRing
+                            ? 'shadow-md ring-2 ring-primary-500'
+                            : 'shadow-sm ring-1 ring-primary-900/[0.08] hover:shadow-md hover:ring-primary-300'
                         } ${unavailable ? 'opacity-65' : ''}`}
                       >
                         <div
                           data-search-thumb
-                          className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-primary-50"
+                          className={`relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl ring-1 ring-inset ring-primary-900/[0.07] ${
+                            item.image
+                              ? isBottleThumb
+                                ? 'bg-white p-1'
+                                : 'bg-[#faf7f2]'
+                              : 'bg-gradient-to-br from-primary-50 to-primary-100/80'
+                          }`}
                         >
                           {item.image ? (
                             <SafeImage
                               src={item.image}
                               alt={item.name}
-                              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                              className={`h-full w-full transition-transform duration-300 group-hover:scale-105 ${
+                                isBottleThumb ? 'object-contain' : 'object-cover'
+                              }`}
                             />
                           ) : (
-                            <span className="text-3xl" aria-hidden="true">🍕</span>
+                            <CategoryFallbackIcon kind={visualKind} />
                           )}
                         </div>
 
                         <div className="flex min-w-0 flex-1 flex-col justify-between">
-                          <div>
-                            {categoryLabel && (
-                              <span className="block truncate text-[11px] font-semibold uppercase tracking-wide text-primary-600">
-                                {categoryLabel}
+                          <div className="min-w-0">
+                            {cardBadgeLabel && (
+                              <span className="mb-0.5 block truncate text-[11px] font-semibold uppercase tracking-wide text-primary-600">
+                                {cardBadgeLabel}
                               </span>
                             )}
-                            <NoTranslate className="line-clamp-1 text-[15px] font-bold leading-snug text-gray-900">
+                            <NoTranslate className="block line-clamp-2 break-words text-[14.5px] font-bold leading-snug text-gray-900">
                               {highlightDishName(item.name, trimmedQuery)}
                             </NoTranslate>
-                            {item.description && (
-                              <p className="mt-0.5 line-clamp-1 text-xs leading-relaxed text-gray-500">
-                                {item.description}
+                            {cleanDesc && (
+                              <p className="mt-0.5 line-clamp-1 break-words text-xs leading-relaxed text-gray-500">
+                                {cleanDesc}
                               </p>
                             )}
                           </div>
 
-                          <div className="mt-2 flex items-center justify-between gap-2">
+                          <div className="mt-2 flex min-w-0 items-center justify-between gap-2">
                             {statusBadge ? (
-                              <span className="truncate rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                              <span className="min-w-0 truncate rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
                                 {statusBadge}
                               </span>
                             ) : (
-                              <div className="flex items-baseline gap-1">
+                              <div className="flex min-w-0 items-baseline gap-1">
                                 {hasSizes && (
-                                  <span className="text-[11px] font-medium text-gray-400">
+                                  <span className="shrink-0 text-[11px] font-medium text-gray-400">
                                     {t('product_card.from', 'ab')}
                                   </span>
                                 )}
-                                <span className="text-sm font-extrabold text-gray-900">
+                                <span className="truncate text-sm font-extrabold text-gray-900">
                                   {formatEuro(displayPrice)}
                                 </span>
                               </div>

@@ -105,6 +105,14 @@ export function tokenizeSearchQuery(query: string): string[] {
     .filter(Boolean);
 }
 
+/** Возвращает название подкатегории блюда, если она задана. */
+export function getProductSubcategoryLabel(product: QuickSearchProduct): string {
+  const cat = product.category;
+  if (!cat || typeof cat === 'string' || !product.subcategoryId) return '';
+  const sub = readSubcategories(cat).find((s) => s.id === product.subcategoryId);
+  return sub?.name || '';
+}
+
 /** Читаемая подпись категории («Pizza» или «MakiLove · Philadelphia»). */
 export function getProductCategoryLabel(product: QuickSearchProduct): string {
   const cat = product.category;
@@ -112,14 +120,12 @@ export function getProductCategoryLabel(product: QuickSearchProduct): string {
   if (typeof cat === 'string') return cat;
 
   const categoryName = cat.name || cat.slug || '';
-  if (!product.subcategoryId) return categoryName;
-
-  const sub = readSubcategories(cat).find((s) => s.id === product.subcategoryId);
-  if (!sub) return categoryName;
-  return categoryName ? `${categoryName} · ${sub.name}` : sub.name;
+  const subName = getProductSubcategoryLabel(product);
+  if (!subName) return categoryName;
+  return categoryName ? `${categoryName} · ${subName}` : subName;
 }
 
-function isOrderableInCatalog(product: QuickSearchProduct): boolean {
+export function isOrderableInCatalog(product: QuickSearchProduct): boolean {
   if (product.available === false) return false;
   if (hasNoActiveRegularSizes(product)) return false;
   return true;

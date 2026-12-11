@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -80,8 +81,12 @@ export function QuickSearchProvider({ children }: { children: ReactNode }) {
     isProductSoldOut,
   } = useKitchenBlocks();
 
+  const hasCatalogRef = useRef(false);
+
   const loadCatalog = useCallback(() => {
-    setCatalogLoading((prev) => (catalog.length === 0 ? true : prev));
+    if (!hasCatalogRef.current) {
+      setCatalogLoading(true);
+    }
     setCatalogError(false);
 
     return cachedJson<{ success?: boolean; products?: QuickSearchProduct[] }>(
@@ -89,6 +94,7 @@ export function QuickSearchProvider({ children }: { children: ReactNode }) {
     )
       .then((data) => {
         if (data?.success && Array.isArray(data.products)) {
+          hasCatalogRef.current = data.products.length > 0;
           setCatalog(data.products);
         } else {
           setCatalogError(true);
@@ -100,13 +106,13 @@ export function QuickSearchProvider({ children }: { children: ReactNode }) {
       .finally(() => {
         setCatalogLoading(false);
       });
-  }, [catalog.length]);
+  }, []);
 
   const prefetchCatalog = useCallback(() => {
-    if (catalog.length === 0) {
+    if (!hasCatalogRef.current) {
       loadCatalog();
     }
-  }, [catalog.length, loadCatalog]);
+  }, [loadCatalog]);
 
   // Фоновый прогрев каталога сразу после отрисовки страницы: когда гость кликнет
   // в поиск и введёт первую букву/цифру, список и индекс УЖЕ лежат в памяти (0 мс).

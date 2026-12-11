@@ -69,6 +69,16 @@ const MOCK_PRODUCTS = [
     featured: false,
     available: true,
   },
+  {
+    _id: 'prod_3',
+    name: 'Spritz Rosa 0,33l',
+    description: 'Spritz Rosa 0,33l',
+    basePrice: 5.0,
+    image: '',
+    category: { _id: 'cat_3', name: 'Wein', slug: 'wein', order: 8 },
+    featured: false,
+    available: true,
+  },
 ];
 
 beforeEach(() => {
@@ -162,6 +172,31 @@ describe('QuickSearchModal', () => {
     await screen.findByText(/Keine Gerichte für „ananasxyz“ gefunden/);
     fireEvent.click(screen.getByRole('button', { name: /Beliebte Gerichte anzeigen/i }));
     expect(await screen.findByText('Pizza Vier Käse')).toBeTruthy();
+  });
+
+  it('не дублирует название в описании, скрывает избыточный бейдж категории внутри выбранного таба и не ставит 🍕 на вино', async () => {
+    render(
+      <QuickSearchModal
+        isOpen
+        onClose={() => {}}
+        onSelectProduct={() => {}}
+      />
+    );
+
+    await screen.findByText('Pizza Vier Käse');
+
+    // По умолчанию первая карточка не подсвечена жирной клавиатурной рамкой ring-2
+    const firstOption = screen.getAllByRole('option')[0];
+    expect(firstOption.className).not.toContain('ring-2 ring-primary-500');
+
+    // Переключаемся на таб «Wein»
+    fireEvent.click(screen.getByRole('button', { name: 'Wein' }));
+
+    const wineOption = await screen.findByRole('option', { name: /Spritz Rosa 0,33l/i });
+    // Название встречается ровно один раз (дублирующее описание скрыто)
+    expect(screen.getAllByText('Spritz Rosa 0,33l')).toHaveLength(1);
+    // Нет эмодзи пиццы на карточке вина без фото
+    expect(wineOption.textContent).not.toContain('🍕');
   });
 });
 
