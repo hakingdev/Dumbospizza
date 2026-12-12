@@ -274,6 +274,7 @@ export default function MenuPage() {
       <div
         ref={barWrapRef}
         data-hw-bar
+        data-xm-bar
         className="sticky z-40 border-b border-gray-200 bg-white/95 backdrop-blur-sm"
         style={{ top: headerH }}
       >

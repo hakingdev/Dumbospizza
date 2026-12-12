@@ -6,6 +6,8 @@ import { usePathname } from 'next/navigation'
 import { ShoppingCart, Menu, X, User, Phone, Search } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import { useHalloween } from './halloween/HalloweenProvider'
+import { useWeihnachts } from './weihnachts/WeihnachtsProvider'
+import { HeaderBottomSnowdrifts, HeaderTopBarSnow } from './weihnachts/Snowdrifts'
 import { useLanguage } from '../lib/contexts/LanguageContext'
 import { loadTranslation } from '../lib/i18n'
 import { useCart } from '../lib/contexts/CartContext'
@@ -19,6 +21,7 @@ const HalloweenSoundButton = dynamic(() => import('./halloween/SoundButton'), { 
 
 export function Header() {
   const halloween = useHalloween();
+  const weihnachts = useWeihnachts();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isCartModalOpen, setIsCartModalOpen] = useState(false);
   const [storeInfo, setStoreInfo] = useState({
@@ -82,7 +85,11 @@ export function Header() {
 
   return (
     <>
-      <header data-hw-header={halloween.enabled ? '' : undefined} className="bg-white shadow-md sticky top-0 z-50">
+      <header
+        data-hw-header={halloween.enabled ? '' : undefined}
+        data-xm-header={weihnachts.enabled ? '' : undefined}
+        className="bg-white shadow-md sticky top-0 z-50"
+      >
         {/* Top bar */}
         <div className="bg-primary-600 text-white py-2">
           <div className="container mx-auto px-4">
@@ -98,13 +105,15 @@ export function Header() {
           </div>
         </div>
         
+        {weihnachts.enabled && <HeaderTopBarSnow />}
+
         {/* Main header */}
         <div className="container mx-auto px-4">
           <div className="flex h-16 items-center justify-between gap-3">
             {/* Logo */}
             <Link href="/" className="flex min-w-0 items-center">
               <div className="truncate text-xl font-bold text-primary-600 sm:text-2xl" translate="no">
-                {halloween.enabled ? '🎃' : '🍕'} <span className="text-gray-900">Dumbos</span>
+                {halloween.enabled ? '🎃' : weihnachts.enabled ? '🎄' : '🍕'} <span className="text-gray-900">Dumbos</span>
                 <span className="text-primary-600">Pizza</span>
               </div>
             </Link>
@@ -142,7 +151,10 @@ export function Header() {
               </button>
 
               {/* Десктопное живое поле поиска: можно кликнуть или сразу начать печатать букву/цифру */}
-              <div className="hidden h-11 w-52 items-center gap-2.5 rounded-full border border-primary-200/80 bg-primary-50/70 px-3.5 transition-all focus-within:border-primary-400 focus-within:bg-white hover:border-primary-300 hover:bg-primary-50 xl:flex 2xl:w-60 2xl:px-4">
+              <div
+                data-xm-search
+                className="hidden h-11 w-52 items-center gap-2.5 rounded-full border border-primary-200/80 bg-primary-50/70 px-3.5 transition-all focus-within:border-primary-400 focus-within:bg-white hover:border-primary-300 hover:bg-primary-50 xl:flex 2xl:w-60 2xl:px-4"
+              >
                 <Search className="h-4 w-4 shrink-0 text-primary-600" aria-hidden="true" />
                 <input
                   type="text"
@@ -233,6 +245,7 @@ export function Header() {
             </nav>
           </div>
         )}
+        {weihnachts.enabled && <HeaderBottomSnowdrifts />}
       </header>
       
       {/* Cart Modal */}

@@ -93,11 +93,14 @@ export default function SettingsPage() {
     instagram: '',
     telegram: '',
 
-    // Halloween-оформление витрины (мыши, огонь на карточках, звук)
-    halloweenMode: false
+    // Сезонное оформление витрины (Halloween / Weihnachts)
+    halloweenMode: false,
+    weihnachtsMode: false
   });
   const [halloweenSaving, setHalloweenSaving] = useState(false);
   const [halloweenError, setHalloweenError] = useState<string | null>(null);
+  const [weihnachtsSaving, setWeihnachtsSaving] = useState(false);
+  const [weihnachtsError, setWeihnachtsError] = useState<string | null>(null);
 
   useEffect(() => {
     const loadMewsSetting = async () => {
@@ -148,13 +151,27 @@ export default function SettingsPage() {
   const updateHalloweenMode = async (enabled: boolean) => {
     setHalloweenSaving(true);
     setHalloweenError(null);
-    const ok = await patchStoreSettings({ halloweenMode: enabled });
+    const patch = enabled ? { halloweenMode: true, weihnachtsMode: false } : { halloweenMode: false };
+    const ok = await patchStoreSettings(patch);
     setHalloweenSaving(false);
     if (!ok) {
       setHalloweenError('Не удалось переключить Halloween-режим (нужны права администратора)');
       return;
     }
-    setSettings((prev) => ({ ...prev, halloweenMode: enabled }));
+    setSettings((prev) => ({ ...prev, ...patch }));
+  };
+
+  const updateWeihnachtsMode = async (enabled: boolean) => {
+    setWeihnachtsSaving(true);
+    setWeihnachtsError(null);
+    const patch = enabled ? { weihnachtsMode: true, halloweenMode: false } : { weihnachtsMode: false };
+    const ok = await patchStoreSettings(patch);
+    setWeihnachtsSaving(false);
+    if (!ok) {
+      setWeihnachtsError('Не удалось переключить Weihnachts-режим (нужны права администратора)');
+      return;
+    }
+    setSettings((prev) => ({ ...prev, ...patch }));
   };
 
   const updateMewsSetting = async (enabled: boolean) => {
@@ -303,13 +320,13 @@ export default function SettingsPage() {
         </div>
 
         {/* Halloween Toggle */}
-        <div className="col-span-12">
+        <div className="col-span-12 lg:col-span-6">
           <div className="bg-white rounded-lg shadow-sm p-6">
             <div className="flex items-center mb-6">
               <span className="mr-3 text-2xl leading-none" aria-hidden="true">🎃</span>
               <h2 className="text-xl font-bold">Halloween-режим</h2>
             </div>
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-4">
               <div>
                 <p className="font-medium">Оформление витрины</p>
                 <p className="text-sm text-gray-500">
@@ -320,11 +337,11 @@ export default function SettingsPage() {
               </div>
               <button
                 type="button"
-                disabled={halloweenSaving}
+                disabled={halloweenSaving || weihnachtsSaving}
                 onClick={() => updateHalloweenMode(!settings.halloweenMode)}
-                className={`relative inline-flex h-8 w-14 items-center rounded-full transition-colors ${
+                className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition-colors ${
                   settings.halloweenMode ? 'bg-primary-600' : 'bg-gray-300'
-                } ${halloweenSaving ? 'opacity-60 cursor-not-allowed' : ''}`}
+                } ${halloweenSaving || weihnachtsSaving ? 'opacity-60 cursor-not-allowed' : ''}`}
                 role="switch"
                 aria-checked={!!settings.halloweenMode}
                 aria-label="Halloween-режим"
@@ -340,6 +357,49 @@ export default function SettingsPage() {
               <p className="text-sm text-red-600 mt-3">{halloweenError}</p>
             )}
             {halloweenSaving && (
+              <p className="text-sm text-gray-500 mt-2">Сохраняю...</p>
+            )}
+          </div>
+        </div>
+
+        {/* Weihnachts Toggle */}
+        <div className="col-span-12 lg:col-span-6">
+          <div className="bg-white rounded-lg shadow-sm p-6">
+            <div className="flex items-center mb-6">
+              <span className="mr-3 text-2xl leading-none" aria-hidden="true">🎄</span>
+              <h2 className="text-xl font-bold">Weihnachts-режим</h2>
+            </div>
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <p className="font-medium">Рождественское оформление</p>
+                <p className="text-sm text-gray-500">
+                  {settings.weihnachtsMode
+                    ? 'Включён: зимняя витрина, WebGL-снег, сугробы на шапке и футере'
+                    : 'Выключен: обычный дизайн'}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={weihnachtsSaving || halloweenSaving}
+                onClick={() => updateWeihnachtsMode(!settings.weihnachtsMode)}
+                className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition-colors ${
+                  settings.weihnachtsMode ? 'bg-primary-600' : 'bg-gray-300'
+                } ${weihnachtsSaving || halloweenSaving ? 'opacity-60 cursor-not-allowed' : ''}`}
+                role="switch"
+                aria-checked={!!settings.weihnachtsMode}
+                aria-label="Weihnachts-режим"
+              >
+                <span
+                  className={`inline-block h-6 w-6 transform rounded-full bg-white transition-transform ${
+                    settings.weihnachtsMode ? 'translate-x-7' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+            {weihnachtsError && (
+              <p className="text-sm text-red-600 mt-3">{weihnachtsError}</p>
+            )}
+            {weihnachtsSaving && (
               <p className="text-sm text-gray-500 mt-2">Сохраняю...</p>
             )}
           </div>

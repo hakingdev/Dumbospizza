@@ -14,6 +14,8 @@ import { resolveWeeklySchedule, uniformDailyRange, weeklyHoursLines } from '../l
 import { openConsentSettings } from '../lib/consent'
 import { cachedJson } from '../lib/client-cache'
 import { useHalloween } from './halloween/HalloweenProvider'
+import { useWeihnachts } from './weihnachts/WeihnachtsProvider'
+import { FooterSnowdrifts } from './weihnachts/Snowdrifts'
 
 const DEFAULT_STORE_INFO = {
   address: 'Kurhausstraße 11A, 97688 Bad Kissingen',
@@ -28,6 +30,7 @@ const STORE_MAPS_URL = 'https://maps.app.goo.gl/FTASQjHEaMaQn9Lz7'
 
 export function Footer() {
   const halloween = useHalloween()
+  const weihnachts = useWeihnachts()
   const { language } = useLanguage()
   const [t, setT] = useState<any>(() => (k: string, fallback?: string) => fallback ?? k)
   const cookieLang = getCookie(cookieName) as string | undefined
@@ -87,7 +90,12 @@ export function Footer() {
   const uniformHours = uniformDailyRange(schedule);
 
   return (
-    <footer data-hw-footer={halloween.enabled ? '' : undefined} className="bg-gray-900 text-gray-300">
+    <footer
+      data-hw-footer={halloween.enabled ? '' : undefined}
+      data-xm-footer={weihnachts.enabled ? '' : undefined}
+      className="bg-gray-900 text-gray-300"
+    >
+      {weihnachts.enabled && <FooterSnowdrifts />}
       <div className="container mx-auto px-4 py-12">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
           {/* Company Info */}

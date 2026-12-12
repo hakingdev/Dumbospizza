@@ -14,7 +14,9 @@ import { connectToDatabase } from '../lib/models'
 import { getSetting } from '../lib/settings'
 import { resolveWeeklySchedule, toOpeningHoursSpecification } from '../lib/opening-schedule'
 import { halloweenZoneScript, isHalloweenMode } from '../lib/halloween/config'
+import { isWeihnachtsMode, weihnachtsZoneScript } from '../lib/weihnachts/config'
 import './halloween.css'
+import './weihnachts.css'
 
 const inter = Inter({ subsets: ['latin', 'cyrillic'] })
 const siteUrl = SITE_URL
@@ -64,22 +66,31 @@ export default async function RootLayout({
 }) {
   // Часы приёма заказов для JSON-LD — недельный график из админки; при ошибке — дефолт.
   let schedule = resolveWeeklySchedule(null)
-  let halloween = isHalloweenMode(null)
+  let weihnachts = isWeihnachtsMode(null)
+  let halloween = !weihnachts && isHalloweenMode(null)
   try {
     await connectToDatabase()
     const storeSettings = await getSetting<Record<string, any>>('storeSettings', {})
     schedule = resolveWeeklySchedule(storeSettings)
-    halloween = isHalloweenMode(storeSettings)
+    weihnachts = isWeihnachtsMode(storeSettings)
+    // Сезонные моды взаимоисключающие: если включён Weihnachts, Halloween спит.
+    halloween = !weihnachts && isHalloweenMode(storeSettings)
   } catch (error) {
     console.error('Error loading store settings for structured data:', error)
   }
 
   return (
-    // suppressHydrationWarning: data-hw-zone ставит скрипт ниже до гидрации.
-    <html lang="de" data-hw={halloween ? 'on' : undefined} suppressHydrationWarning>
+    // suppressHydrationWarning: data-hw-zone / data-xm-zone ставит скрипт ниже до гидрации.
+    <html
+      lang="de"
+      data-hw={halloween ? 'on' : undefined}
+      data-xm={weihnachts ? 'on' : undefined}
+      suppressHydrationWarning
+    >
       <head>
         <link rel="alternate" hrefLang="de" href={siteUrl} />
         {halloween && <script dangerouslySetInnerHTML={{ __html: halloweenZoneScript() }} />}
+        {weihnachts && <script dangerouslySetInnerHTML={{ __html: weihnachtsZoneScript() }} />}
       </head>
       <body className={inter.className}>
         {/*
@@ -93,7 +104,7 @@ export default async function RootLayout({
           dangerouslySetInnerHTML={{ __html: consentBootstrapScript() }}
         />
         <ConsentScripts />
-        <Providers halloween={halloween}>
+        <Providers halloween={halloween} weihnachts={weihnachts}>
           <TranslationProvider>
             {children}
           </TranslationProvider>

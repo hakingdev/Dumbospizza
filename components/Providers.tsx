@@ -7,11 +7,20 @@ import { CartProvider } from '../lib/contexts/CartContext';
 import { KitchenBlocksProvider } from '../lib/contexts/KitchenBlocksContext';
 import { LanguageProvider } from '../lib/contexts/LanguageContext';
 import { HalloweenProvider } from './halloween/HalloweenProvider';
+import { WeihnachtsProvider } from './weihnachts/WeihnachtsProvider';
 // Защита React от падений при авто-переводе страницы браузером (Google Translate).
 // Импорт-сайд-эффект: патчит removeChild/insertBefore до первой реконсиляции.
 import '../lib/google-translate-compat';
 
-export default function Providers({ children, halloween = false }: { children: ReactNode; halloween?: boolean }) {
+export default function Providers({
+  children,
+  halloween = false,
+  weihnachts = false,
+}: {
+  children: ReactNode;
+  halloween?: boolean;
+  weihnachts?: boolean;
+}) {
   return (
     <SessionProvider>
       <LanguageProvider>
@@ -20,7 +29,9 @@ export default function Providers({ children, halloween = false }: { children: R
           <KitchenBlocksProvider>
             {/* «Уменьшить движение» в ОС: Motion гасит сдвиги/масштаб, оставляя прозрачность. */}
             <MotionConfig reducedMotion="user">
-              <HalloweenProvider enabled={halloween}>{children}</HalloweenProvider>
+              <HalloweenProvider enabled={halloween}>
+                <WeihnachtsProvider enabled={weihnachts}>{children}</WeihnachtsProvider>
+              </HalloweenProvider>
             </MotionConfig>
           </KitchenBlocksProvider>
         </CartProvider>

@@ -17,6 +17,7 @@ import { NoTranslate } from './NoTranslate'
 import { MiniPizzaBoxBuilder } from './mini-pizza-box/MiniPizzaBoxBuilder'
 import { MINI_BOX_CATEGORY_SLUG } from '../lib/mini-pizza-box'
 import { useHalloween } from './halloween/HalloweenProvider'
+import { useWeihnachts } from './weihnachts/WeihnachtsProvider'
 import { flareHalloweenCard, HW_TAP_OPEN_DELAY_MS, setHalloweenProductOpen } from './halloween/bus'
 import { prefetchProduct } from '../lib/products/prefetch'
 
@@ -52,8 +53,9 @@ export function ProductCard({ product }: ProductCardProps) {
   const [modalOrigin, setModalOrigin] = useState<{ x: number; y: number } | null>(null);
   const { language } = useLanguage();
   const halloween = useHalloween();
-  // Halloween прячет валентинскую подсветку: розовое на ночной витрине не к месту.
-  const valentine = !!product.valentinePromo && !halloween.enabled;
+  const weihnachts = useWeihnachts();
+  // Сезонные моды прячут валентинскую подсветку: розовое на вечерней витрине не к месту.
+  const valentine = !!product.valentinePromo && !halloween.enabled && !weihnachts.enabled;
   const [t, setT] = useState<any>(() => (k: string, fallback?: string) => fallback ?? k);
 
   useEffect(() => {

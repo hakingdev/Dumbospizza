@@ -1,0 +1,194 @@
+/*
+ * Weihnachts-режим витрины. Всё здесь спит, пока на <html> нет data-xm="on"
+ * (флаг в админке); data-xm-zone="snow" — витринные страницы (главная, меню,
+ * категории, товар, акции). Карточки, модалки и корзина остаются светлыми и
+ * аппетитными: «зимний вечер и снег снаружи».
+ */
+
+:root {
+  --xm-night: #0b192c;
+  --xm-night-deep: #071220;
+  --xm-pine: #0f2942;
+  --xm-ink: #f8fafc;
+  --xm-ink-muted: #cbd5e1;
+  --xm-crimson: #b91c1c;
+  --xm-crimson-dark: #991b1b;
+  --xm-gold: #fcd34d;
+  --xm-frost: #bae6fd;
+}
+
+/* ---------- Шапка и подвал с сугробами: на всём сайте ---------- */
+
+html[data-xm='on'] [data-xm-header] {
+  position: sticky;
+  background-color: var(--xm-night);
+  box-shadow: 0 10px 30px rgba(4, 12, 24, 0.48);
+}
+
+html[data-xm='on'] [data-xm-header] > .bg-primary-600 {
+  background: linear-gradient(90deg, #7f1d1d 0%, #b91c1c 50%, #7f1d1d 100%);
+}
+
+html[data-xm='on'] [data-xm-header] button.bg-primary-600 {
+  background-color: var(--xm-crimson);
+}
+html[data-xm='on'] [data-xm-header] button.hover\:bg-primary-700:hover {
+  background-color: var(--xm-crimson-dark);
+}
+
+html[data-xm='on'] [data-xm-header] :is(.text-gray-700, .text-gray-900) {
+  color: var(--xm-ink);
+}
+html[data-xm='on'] [data-xm-header] .text-primary-600,
+html[data-xm='on'] [data-xm-header] :is(.hover\:text-primary-600, .hover\:text-primary-700):hover {
+  color: var(--xm-gold);
+}
+html[data-xm='on'] [data-xm-header] .hover\:bg-primary-50:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+/* Поле быстрого поиска в зимней шапке — морозное стекло */
+html[data-xm='on'] [data-xm-header] [data-xm-search] {
+  background-color: rgba(255, 255, 255, 0.1);
+  border-color: rgba(186, 230, 253, 0.26);
+}
+html[data-xm='on'] [data-xm-header] [data-xm-search]:hover,
+html[data-xm='on'] [data-xm-header] [data-xm-search]:focus-within {
+  background-color: rgba(255, 255, 255, 0.16);
+  border-color: rgba(252, 211, 77, 0.55);
+}
+html[data-xm='on'] [data-xm-header] [data-xm-search] input {
+  color: var(--xm-ink);
+}
+html[data-xm='on'] [data-xm-header] [data-xm-search] input::placeholder {
+  color: rgba(226, 232, 240, 0.78);
+}
+
+html[data-xm='on'] [data-xm-header] #mobile-menu {
+  background-color: var(--xm-night);
+  border-color: rgba(186, 230, 253, 0.14);
+}
+
+html[data-xm='on'] [data-xm-footer] {
+  position: relative;
+  margin-top: 2.5rem;
+  padding-top: 1.25rem;
+  padding-bottom: 0.75rem;
+  background: linear-gradient(180deg, #0b1c30 0%, var(--xm-night-deep) 100%);
+}
+
+/* ---------- Зимняя вечерняя витрина ---------- */
+
+html[data-xm-zone='snow'] body {
+  background:
+    radial-gradient(85% 55% at 82% 0%, rgba(56, 189, 248, 0.16) 0%, rgba(56, 189, 248, 0) 62%),
+    radial-gradient(70% 50% at 12% 100%, rgba(185, 28, 28, 0.15) 0%, rgba(185, 28, 28, 0) 60%),
+    var(--xm-night);
+}
+
+html[data-xm-zone='snow'] main :is(main.bg-gray-50, section.bg-white, section.bg-rose-50\/50, .min-h-screen.bg-gray-50) {
+  background: transparent;
+}
+
+/* Тексты прямо на зимнем ночном фоне (не внутри светлых карточек и панелей) */
+html[data-xm-zone='snow'] main :is(h1, h2):not(.card *, .bg-white:not(section) *, [class*='bg-gradient'] *) {
+  color: var(--xm-ink);
+}
+html[data-xm-zone='snow'] main :is(h2, h3).text-gray-700:not(.card *, .bg-white:not(section) *) {
+  color: var(--xm-ink-muted);
+}
+html[data-xm-zone='snow'] main p:is(.text-gray-500, .text-gray-600):not(.card *, .bg-white:not(section) *, [class*='bg-gradient'] *) {
+  color: var(--xm-ink-muted);
+}
+html[data-xm-zone='snow'] main a.text-primary-600:not(.card *, .bg-white:not(section) *) {
+  color: var(--xm-gold);
+}
+html[data-xm-zone='snow'] main a.text-primary-600:not(.card *, .bg-white:not(section) *):hover {
+  color: #fef08a;
+}
+
+/* Липкая лента категорий в меню */
+html[data-xm-zone='snow'] [data-xm-bar] {
+  background-color: rgba(11, 25, 44, 0.92);
+  border-color: rgba(186, 230, 253, 0.14);
+}
+html[data-xm-zone='snow'] [data-xm-bar] .bg-gray-100 {
+  background-color: rgba(255, 255, 255, 0.09);
+  color: var(--xm-ink);
+}
+html[data-xm-zone='snow'] [data-xm-bar] .bg-gray-100 .text-gray-600 {
+  color: var(--xm-ink-muted);
+}
+html[data-xm-zone='snow'] [data-xm-bar] .hover\:bg-gray-200:hover {
+  background-color: rgba(255, 255, 255, 0.17);
+}
+
+/* Рождественские клюквенно-красные кнопки на зимней витрине */
+html[data-xm-zone='snow'] :is(.bg-primary-600, .btn-primary) {
+  background-color: var(--xm-crimson);
+}
+html[data-xm-zone='snow'] :is(.hover\:bg-primary-700:hover, .btn-primary:hover) {
+  background-color: var(--xm-crimson-dark);
+}
+
+/* Морозная окантовка карточек при наведении */
+html[data-xm-zone='snow'] .card {
+  box-shadow: 0 10px 26px rgba(3, 10, 22, 0.34), 0 0 0 1px rgba(224, 242, 254, 0.55);
+}
+
+/* Hero: зимняя хвойно-вечерняя атмосфера, тёплые огни гирлянды и морозная дымка */
+html[data-xm-zone='snow'] [data-xm-hero] {
+  isolation: isolate;
+  background:
+    radial-gradient(65% 80% at 88% 12%, rgba(185, 28, 28, 0.36) 0%, rgba(185, 28, 28, 0) 60%),
+    radial-gradient(50% 60% at 15% 0%, rgba(251, 191, 36, 0.16) 0%, rgba(251, 191, 36, 0) 65%),
+    linear-gradient(155deg, #102a43 0%, #0d2238 55%, #0c2622 100%) !important;
+}
+html[data-xm-zone='snow'] [data-xm-hero] h1 .bg-clip-text {
+  background-image: linear-gradient(90deg, #fef08a, #fbbf24, #fda4af);
+}
+
+/* Мягкие тёплые огоньки боке (рождественская гирлянда) на фоне hero */
+html[data-xm-zone='snow'] [data-xm-hero]::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle 28px at 14% 12%, rgba(253, 224, 71, 0.28), rgba(253, 224, 71, 0) 72%),
+    radial-gradient(circle 22px at 34% 8%, rgba(248, 113, 113, 0.26), rgba(248, 113, 113, 0) 72%),
+    radial-gradient(circle 32px at 52% 14%, rgba(253, 224, 71, 0.24), rgba(253, 224, 71, 0) 72%),
+    radial-gradient(circle 24px at 74% 9%, rgba(125, 211, 252, 0.22), rgba(125, 211, 252, 0) 72%),
+    radial-gradient(circle 30px at 91% 16%, rgba(253, 224, 71, 0.25), rgba(253, 224, 71, 0) 72%);
+  animation: xm-lights-twinkle 4.5s ease-in-out infinite alternate;
+}
+
+/* Морозная снежная дымка по низу hero */
+html[data-xm-zone='snow'] [data-xm-hero]::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: auto -15% 0 -15%;
+  height: 40%;
+  pointer-events: none;
+  background:
+    radial-gradient(38% 60% at 22% 100%, rgba(224, 242, 254, 0.18), rgba(224, 242, 254, 0) 70%),
+    radial-gradient(35% 55% at 58% 100%, rgba(224, 242, 254, 0.14), rgba(224, 242, 254, 0) 70%),
+    radial-gradient(38% 60% at 86% 100%, rgba(224, 242, 254, 0.17), rgba(224, 242, 254, 0) 70%);
+}
+
+@keyframes xm-lights-twinkle {
+  from {
+    opacity: 0.65;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-xm-zone='snow'] [data-xm-hero]::before {
+    animation: none;
+  }
+}

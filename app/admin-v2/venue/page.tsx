@@ -99,6 +99,7 @@ export default function VenuePage() {
   const [saving, setSaving] = useState(false);
   const [pauseBusy, setPauseBusy] = useState(false);
   const [halloweenBusy, setHalloweenBusy] = useState(false);
+  const [weihnachtsBusy, setWeihnachtsBusy] = useState(false);
   /* Режимы «Изменить» карточек (D4): в покое — тихие списки значений */
   const [editHours, setEditHours] = useState(false);
   const [editInfo, setEditInfo] = useState(false);
@@ -214,10 +215,23 @@ export default function VenuePage() {
 
   const handleHalloweenToggle = async (next: boolean) => {
     setHalloweenBusy(true);
-    const ok = await patchStoreSettings({ halloweenMode: next });
+    const patch = next ? { halloweenMode: true, weihnachtsMode: false } : { halloweenMode: false };
+    const ok = await patchStoreSettings(patch);
     setHalloweenBusy(false);
     if (!ok) {
       alert('Не удалось переключить Halloween-режим (нужны права администратора)');
+      return;
+    }
+    store.reload();
+  };
+
+  const handleWeihnachtsToggle = async (next: boolean) => {
+    setWeihnachtsBusy(true);
+    const patch = next ? { weihnachtsMode: true, halloweenMode: false } : { weihnachtsMode: false };
+    const ok = await patchStoreSettings(patch);
+    setWeihnachtsBusy(false);
+    if (!ok) {
+      alert('Не удалось переключить Weihnachts-режим (нужны права администратора)');
       return;
     }
     store.reload();
@@ -344,24 +358,44 @@ export default function VenuePage() {
         </button>
       </div>
 
-      {/* Halloween-оформление витрины: переключается сразу, без кнопки «Сохранить» */}
-      <Card className="flex items-center gap-3 p-4 lg:px-6 lg:py-5">
-        <span className="flex-none text-2xl leading-none" aria-hidden="true">🎃</span>
-        <div className="min-w-0 flex-1">
-          <div className="text-base font-bold leading-6 text-gray-900 lg:text-lg">Halloween-режим</div>
-          <div className="text-sm leading-5 text-gray-600">
-            {store.settings?.halloweenMode
-              ? 'Включён: ночная витрина, мыши, огонь на карточках, звук'
-              : 'Выключен: обычный дизайн витрины'}
+      {/* Сезонное оформление витрины: переключается сразу, режимы взаимоисключающие */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2 lg:gap-6">
+        <Card className="flex items-center gap-3 p-4 lg:px-6 lg:py-5">
+          <span className="flex-none text-2xl leading-none" aria-hidden="true">🎃</span>
+          <div className="min-w-0 flex-1">
+            <div className="text-base font-bold leading-6 text-gray-900 lg:text-lg">Halloween-режим</div>
+            <div className="text-sm leading-5 text-gray-600">
+              {store.settings?.halloweenMode
+                ? 'Включён: ночная витрина, мыши, огонь на карточках, звук'
+                : 'Выключен: обычный дизайн витрины'}
+            </div>
           </div>
-        </div>
-        <Toggle
-          on={!!store.settings?.halloweenMode}
-          busy={halloweenBusy}
-          label={store.settings?.halloweenMode ? 'Выключить Halloween-режим' : 'Включить Halloween-режим'}
-          onChange={handleHalloweenToggle}
-        />
-      </Card>
+          <Toggle
+            on={!!store.settings?.halloweenMode}
+            busy={halloweenBusy || weihnachtsBusy}
+            label={store.settings?.halloweenMode ? 'Выключить Halloween-режим' : 'Включить Halloween-режим'}
+            onChange={handleHalloweenToggle}
+          />
+        </Card>
+
+        <Card className="flex items-center gap-3 p-4 lg:px-6 lg:py-5">
+          <span className="flex-none text-2xl leading-none" aria-hidden="true">🎄</span>
+          <div className="min-w-0 flex-1">
+            <div className="text-base font-bold leading-6 text-gray-900 lg:text-lg">Weihnachts-режим</div>
+            <div className="text-sm leading-5 text-gray-600">
+              {store.settings?.weihnachtsMode
+                ? 'Включён: зимняя витрина, WebGL-снегопад, сугробы на шапке и футере'
+                : 'Выключен: обычный дизайн витрины'}
+            </div>
+          </div>
+          <Toggle
+            on={!!store.settings?.weihnachtsMode}
+            busy={weihnachtsBusy || halloweenBusy}
+            label={store.settings?.weihnachtsMode ? 'Выключить Weihnachts-режим' : 'Включить Weihnachts-режим'}
+            onChange={handleWeihnachtsToggle}
+          />
+        </Card>
+      </div>
 
       <div className="flex flex-col items-start gap-4 lg:gap-6 xl:flex-row">
         {/* Часы работы */}
