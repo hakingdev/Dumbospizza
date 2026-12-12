@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useLanguage } from '../../../lib/contexts/LanguageContext';
 import { loadTranslation } from '../../../lib/i18n';
 import { NoTranslate } from '../../../components/NoTranslate';
+import { OrderStickerNotice } from '../../../components/ps5-promo/OrderStickerNotice';
 import { formatEuro } from '../../../lib/format-euro';
 
 interface OrderStatusStep {
@@ -246,6 +247,8 @@ export default function TrackOrderPage() {
                       {orderStatusSteps[getOrderStatusIndex(order.status)]?.description || t('track.status_updating', 'Bestellstatus wird aktualisiert...')}
                     </div>
                   )}
+
+                  <OrderStickerNotice order={order} />
                   
                   {order.status === 'cancelled' && (
                     <div className="mt-4 p-3 bg-red-50 rounded-lg text-center text-red-700">

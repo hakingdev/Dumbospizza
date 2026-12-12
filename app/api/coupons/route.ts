@@ -9,6 +9,7 @@ import {
   normalizeCouponCode,
   type CouponInvalidReason,
 } from '../../../lib/promotions/coupon-validity';
+import { validatePromoCouponPhoneBinding } from '../../../lib/ps5-promo/service';
 
 /** HTTP-статус по причине невалидности (единый для всех точек). */
 const STATUS_BY_REASON: Record<CouponInvalidReason, number> = {
@@ -54,6 +55,23 @@ export async function GET(request: NextRequest) {
           { success: false, error: MESSAGE_BY_REASON[reason], reason },
           { status: STATUS_BY_REASON[reason] }
         );
+      }
+
+      const phoneParam = searchParams.get('phoneNumber');
+      if (phoneParam) {
+        const phoneCheck = await validatePromoCouponPhoneBinding(coupon.code, phoneParam);
+        if (!phoneCheck.allowed) {
+          return NextResponse.json(
+            {
+              success: false,
+              error:
+                phoneCheck.errorDe ||
+                'Dieser Gutschein ist an eine andere Telefonnummer gebunden.',
+              reason: 'phone_mismatch',
+            },
+            { status: 400 }
+          );
+        }
       }
 
       // Вычисляем скидку, если указана сумма заказа

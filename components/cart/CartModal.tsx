@@ -14,6 +14,8 @@ import { useLanguage } from '../../lib/contexts/LanguageContext';
 import { loadTranslation } from '../../lib/i18n';
 import OrderSummaryBreakdown from './OrderSummaryBreakdown';
 import BogoRewardLines from '../promotions/BogoRewardLines';
+import { CartStickerBanner } from '../ps5-promo/CartStickerBanner';
+import { getAppliedPromotionDiscount } from '../../lib/promotions/discount-total';
 import { SafeImage } from '../SafeImage';
 import { NoTranslate } from '../NoTranslate';
 import { formatEuro } from '../../lib/format-euro';
@@ -245,6 +247,13 @@ export function CartModal({ isOpen, onClose }: CartModalProps) {
               declinedFreeGifts={declinedFreeGifts}
               t={t}
               showDelivery={false}
+            />
+
+            <CartStickerBanner
+              merchandiseSubtotal={subtotal}
+              couponDiscount={couponDiscount}
+              promotionDiscount={getAppliedPromotionDiscount(promotionCalculation)}
+              loyaltyPointsDiscount={loyaltyPointsDiscount}
             />
 
             <ScheduleClosedSummary windows={closedInCart} />

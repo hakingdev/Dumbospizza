@@ -13,6 +13,7 @@ import {
   Pencil,
   Trash2,
   BarChart3,
+  Gamepad2,
 } from 'lucide-react';
 import { getPromotionsAdmin, deletePromotion } from '../../../lib/api-client';
 
@@ -60,7 +61,36 @@ export default function PromotionsAdminPage() {
   const [promotions, setPromotions] = useState<any[]>([]);
   const [hubLoading, setHubLoading] = useState(true);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(null as string | null);
+  const [ps5Admin, setPs5Admin] = useState<any>(null);
+  const [ps5Busy, setPs5Busy] = useState(false);
+
+  const loadPs5Admin = () => {
+    fetch('/api/admin/ps5-promo', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.success) setPs5Admin(d);
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    loadPs5Admin();
+  }, []);
+
+  const togglePs5FromHub = async (patch: Record<string, unknown>) => {
+    setPs5Busy(true);
+    try {
+      await fetch('/api/admin/ps5-promo', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      loadPs5Admin();
+    } finally {
+      setPs5Busy(false);
+    }
+  };
 
   useEffect(() => {
     getPromotionsAdmin()
@@ -216,6 +246,70 @@ export default function PromotionsAdminPage() {
             <div>
               <div className="text-gray-500">Umsatz (Rabatt)</div>
               <div className="text-2xl font-bold">{analyticsTotals.revenue.toFixed(2)} €</div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Карточка управления акцией PS5 прямо в разделе Angebote */}
+      {ps5Admin && (
+        <div className="mb-8 rounded-xl border-2 border-orange-300 bg-gradient-to-r from-orange-50 to-amber-50 p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <Gamepad2 className="mt-0.5 h-8 w-8 shrink-0 text-orange-600" />
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-lg font-extrabold text-gray-900">
+                    Акция «Sticker sammeln — PS5 gewinnen»
+                  </h2>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                      ps5Admin.campaign?.isActive
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-gray-200 text-gray-700'
+                    }`}
+                  >
+                    {ps5Admin.campaign?.isActive ? 'Включена' : 'Выключена (скрыта на сайте)'}
+                  </span>
+                </div>
+                <p className="mt-1 text-sm text-gray-700">
+                  Собрано билетов:{' '}
+                  <strong>
+                    {ps5Admin.stats?.totalConfirmedTickets ?? 0} /{' '}
+                    {ps5Admin.campaign?.ps5UnlockTickets ?? 15}
+                  </strong>{' '}
+                  · Участников: <strong>{ps5Admin.stats?.totalParticipants ?? 0}</strong> ·{' '}
+                  {ps5Admin.campaign?.stickersPerTicket ?? 15} стикеров = 1 билет
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {!ps5Admin.campaign?.isActive ? (
+                <button
+                  type="button"
+                  disabled={ps5Busy}
+                  onClick={() => togglePs5FromHub({ isActive: true, launchNow: true })}
+                  className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  Включить акцию сейчас
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={ps5Busy}
+                  onClick={() => togglePs5FromHub({ isActive: false })}
+                  className="rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                >
+                  Выключить акцию
+                </button>
+              )}
+              <Link
+                href="/admin/ps5-aktion"
+                className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-bold text-white hover:bg-gray-800"
+              >
+                Открыть управление и розыгрыш →
+              </Link>
             </div>
           </div>
         </div>

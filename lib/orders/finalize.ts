@@ -8,6 +8,7 @@ import { sendOrderNotification } from '../telegram';
 import { printOrderReceipts } from '../printing';
 import { sendOrderPlacedNotification } from '../whatsapp';
 import { applyOrderGeo } from '../eta/order-eta';
+import { recordPendingStickersForOrder } from '../ps5-promo/service';
 import type { IOrder } from '../models/order.model';
 
 /** Сборка payload уведомления (Telegram / печать) из документа заказа. */
@@ -124,6 +125,14 @@ export async function finalizeOrderPlacement(order: any, request: NextRequest): 
     } catch (error) {
       console.error('Error redeeming loyalty points:', error);
     }
+  }
+
+  // Наклейки акции PS5: фиксируем в статусе 'pending' (серые ожидаемые клетки).
+  // При переходе заказа в completed они станут confirmed, при cancelled — void.
+  try {
+    await recordPendingStickersForOrder(order);
+  } catch (error) {
+    console.error('Error recording pending PS5 stickers:', error);
   }
 
   // Гео-обогащение (расстояние/координаты в etaAnalysis) — ДО сборки

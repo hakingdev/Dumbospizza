@@ -12,6 +12,7 @@ import {
   normalizeFreeDeliveryThreshold,
 } from '../../../lib/delivery/delivery-fee';
 import { isCouponCurrentlyValid, normalizeCouponCode } from '../../../lib/promotions/coupon-validity';
+import { validatePromoCouponPhoneBinding } from '../../../lib/ps5-promo/service';
 import { calculateOrderPromotions } from '../../../lib/promotions/order-integration';
 import {
   resolveFreeGiftsForOrder,
@@ -420,6 +421,23 @@ export async function POST(request: NextRequest) {
       if (!validity.valid) {
         return NextResponse.json(
           { success: false, error: 'Invalid or expired coupon', reason: validity.reason },
+          { status: 400 }
+        );
+      }
+
+      const phoneCheck = await validatePromoCouponPhoneBinding(
+        validatedCoupon.code,
+        orderData.phoneNumber
+      );
+      if (!phoneCheck.allowed) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              phoneCheck.errorDe ||
+              'Dieser Gutschein ist an eine andere Telefonnummer gebunden.',
+            reason: 'phone_mismatch',
+          },
           { status: 400 }
         );
       }

@@ -127,6 +127,7 @@ export default function MarketingPage() {
   const promotions = usePromotions();
   const coupons = useCoupons();
   const bannersState = useJson<{ banners: any[] }>(`/api/banners?admin=1`);
+  const ps5State = useJson<any>(`/api/admin/ps5-promo`);
   const banners = bannersState.data?.banners ?? [];
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -190,6 +191,32 @@ export default function MarketingPage() {
     setBusyId(null);
   };
 
+  const patchPs5Campaign = async (patch: Record<string, unknown>) => {
+    setBusyId('ps5-campaign');
+    try {
+      const res = await fetch(`/api/admin/ps5-promo`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      const json = await res.json();
+      if (!res.ok || json?.success === false) {
+        alert(json?.error || 'Не удалось обновить акцию PS5');
+      }
+    } catch {
+      alert('Не удалось обновить акцию PS5');
+    }
+    ps5State.reload();
+    setBusyId(null);
+  };
+
+  const ps5Campaign = ps5State.data?.campaign;
+  const ps5Stats = ps5State.data?.stats;
+  const ps5Now = Date.now();
+  const ps5StartsMs = ps5Campaign?.startsAt ? new Date(ps5Campaign.startsAt).getTime() : 0;
+  const ps5IsLive = Boolean(ps5Campaign?.isActive && ps5Now >= ps5StartsMs);
+  const ps5IsScheduled = Boolean(ps5Campaign?.isActive && ps5Now < ps5StartsMs);
+
   return (
     <div className="flex flex-col gap-4 p-4 pt-6 lg:gap-6 lg:p-0">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between lg:gap-6">
@@ -211,12 +238,20 @@ export default function MarketingPage() {
             )}
           </p>
         </div>
-        <a
-          href="/admin/coupons/new"
-          className={`${btnPrimary} hidden h-12 px-6 text-lg no-underline lg:inline-flex`}
-        >
-          Новый промокод
-        </a>
+        <div className="flex items-center gap-3">
+          <a
+            href="/admin-v2/ps5-aktion"
+            className={`${btnOutline} inline-flex h-12 items-center px-5 text-base font-bold no-underline`}
+          >
+            🎮 Акция PS5
+          </a>
+          <a
+            href="/admin/coupons/new"
+            className={`${btnPrimary} hidden h-12 px-6 text-lg no-underline lg:inline-flex`}
+          >
+            Новый промокод
+          </a>
+        </div>
       </div>
 
       {/* Акции */}
@@ -387,21 +422,130 @@ export default function MarketingPage() {
             )}
           </Card>
 
-          {/* Штампкарты — демо */}
-          <div className="flex flex-col gap-4 rounded-2xl border border-[#EBE0CE] bg-[#F5F0E8] p-4 lg:flex-row lg:items-center lg:px-6 lg:py-5">
-            <span className="flex-none text-4xl leading-10">🎁</span>
-            <div className="min-w-0 flex-1">
-              <h3 className="m-0 flex items-center gap-2 text-lg font-bold leading-6 text-gray-900">
-                Штампкарты · 10-я пицца бесплатно <DemoTag />
-              </h3>
-              <p className="m-0 text-sm leading-5 text-gray-600">
-                Механики штампов пока нет — работают Treuepunkte (бонусные баллы) в личном кабинете
-              </p>
+          {/* Реальная карточка акции «Sticker sammeln — PS5 gewinnen» с включением в 1 клик */}
+          <Card className="flex flex-col gap-4 border-2 border-[#EBE0CE] bg-[#FAF7F2] p-4 lg:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <span className="flex-none text-3xl leading-9">🎮</span>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="m-0 text-lg font-extrabold leading-6 text-gray-900">
+                      Sticker sammeln &amp; PS5 gewinnen
+                    </h3>
+                    <span
+                      className="inline-flex h-6 items-center rounded-full px-2.5 text-xs font-bold leading-4"
+                      style={
+                        !ps5Campaign?.isActive
+                          ? { background: '#E5E7EB', color: '#374151' }
+                          : ps5IsScheduled
+                            ? { background: '#FEF3C7', color: '#92400E' }
+                            : { background: '#D1FAE5', color: '#065F46' }
+                      }
+                    >
+                      {!ps5Campaign?.isActive
+                        ? 'Выключена'
+                        : ps5IsScheduled
+                          ? `Авто-старт ${dateDDMMYYYY(ps5Campaign.startsAt)}`
+                          : 'Активна на сайте'}
+                    </span>
+                  </div>
+                  <p className="m-0 mt-1 text-sm leading-5 text-gray-600">
+                    1 стикер за каждые {ps5Campaign?.eurPerSticker ?? 30} € ·{' '}
+                    {ps5Campaign?.stickersPerTicket ?? 15} стикеров = 1 билет · порог PS5:{' '}
+                    {ps5Campaign?.ps5UnlockTickets ?? 15} билетов
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-gray-600">
+                  {ps5Campaign?.isActive ? 'Вкл.' : 'Выкл.'}
+                </span>
+                <Toggle
+                  on={Boolean(ps5Campaign?.isActive)}
+                  busy={busyId === 'ps5-campaign' || !ps5Campaign}
+                  label={ps5Campaign?.isActive ? 'Выключить акцию PS5' : 'Включить акцию PS5 сейчас'}
+                  onChange={(next) =>
+                    patchPs5Campaign(
+                      next ? { isActive: true, launchNow: true } : { isActive: false }
+                    )
+                  }
+                />
+              </div>
             </div>
-            <a href="/admin/loyalty" className={`${btnOutline} h-10 flex-none px-4 text-base no-underline`}>
-              Настроить
-            </a>
-          </div>
+
+            {ps5Stats && (
+              <div className="grid grid-cols-3 gap-3 rounded-xl bg-white p-3 ring-1 ring-[#EBE0CE]">
+                <div>
+                  <div className="text-xs font-bold uppercase text-gray-500">Билетов к PS5</div>
+                  <div className="text-xl font-extrabold text-gray-900 tabular-nums">
+                    {ps5Stats.totalConfirmedTickets} / {ps5Stats.ps5UnlockTickets}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs font-bold uppercase text-gray-500">Участников</div>
+                  <div className="text-xl font-extrabold text-gray-900 tabular-nums">
+                    {ps5Stats.totalParticipants}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs font-bold uppercase text-gray-500">Стикеров</div>
+                  <div className="text-xl font-extrabold text-gray-900 tabular-nums">
+                    {ps5Stats.totalConfirmedStickers}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              {!ps5Campaign?.isActive ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={busyId === 'ps5-campaign'}
+                    onClick={() => patchPs5Campaign({ isActive: true, launchNow: true })}
+                    className={`${btnPrimary} h-10 px-4 text-sm`}
+                  >
+                    Запустить акцию сейчас
+                  </button>
+                  {ps5Campaign && ps5Now < ps5StartsMs && (
+                    <button
+                      type="button"
+                      disabled={busyId === 'ps5-campaign'}
+                      onClick={() => patchPs5Campaign({ isActive: true, launchNow: false })}
+                      className={`${btnSoft} h-10 px-4 text-sm`}
+                    >
+                      Авто-старт {dateDDMMYYYY(ps5Campaign.startsAt)}
+                    </button>
+                  )}
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busyId === 'ps5-campaign'}
+                  onClick={() => patchPs5Campaign({ isActive: false })}
+                  className={`${btnGhost} h-10 px-4 text-sm`}
+                >
+                  Остановить акцию
+                </button>
+              )}
+
+              <a
+                href="/?ps5Popup=1"
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`${btnSoft} inline-flex h-10 items-center px-3.5 text-sm no-underline`}
+              >
+                Предпросмотр попапа
+              </a>
+              <a
+                href="/admin-v2/ps5-aktion"
+                className={`${btnOutline} ml-auto inline-flex h-10 items-center px-4 text-sm no-underline`}
+              >
+                Управление и розыгрыш →
+              </a>
+            </div>
+          </Card>
         </div>
 
         {/* Правая колонка 380px: продвижение */}
@@ -409,6 +553,26 @@ export default function MarketingPage() {
           <h2 className="m-0 text-xl font-extrabold leading-7 tracking-[-.01em] text-gray-900 lg:text-2xl lg:leading-[30px]">
             Продвижение
           </h2>
+          <div className="flex items-center gap-3 border-t border-gray-200 py-2">
+            <div className="min-w-0 flex-1">
+              <div className="text-base font-bold leading-6 text-gray-900">
+                Попап с PS5 на главной
+              </div>
+              <div className="text-xs leading-4 text-gray-600">
+                {ps5IsLive
+                  ? ps5Campaign?.showInModal
+                    ? 'Показывается гостям при входе'
+                    : 'Выключен (баннер работает)'
+                  : 'Включится вместе с запуском акции PS5'}
+              </div>
+            </div>
+            <Toggle
+              on={Boolean(ps5Campaign?.showInModal)}
+              busy={busyId === 'ps5-campaign' || !ps5Campaign}
+              label="Переключить попап PS5 на главной"
+              onChange={(next) => patchPs5Campaign({ showInModal: next })}
+            />
+          </div>
           <div className="flex items-center gap-3 border-t border-gray-200 py-2">
             <div className="min-w-0 flex-1">
               <div className="text-base font-bold leading-6 text-gray-900">

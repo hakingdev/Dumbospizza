@@ -11,6 +11,7 @@ import { loadTranslation } from '../../../../../lib/i18n';
 import OrderVatReceipt from '../../../../../components/checkout/OrderVatReceipt';
 import OrderVatReceiptModal from '../../../../../components/checkout/OrderVatReceiptModal';
 import { NoTranslate } from '../../../../../components/NoTranslate';
+import { OrderStickerNotice } from '../../../../../components/ps5-promo/OrderStickerNotice';
 import { trackMetaEvent } from '../../../../../lib/analytics/meta-pixel';
 import { trackGoogleAdsPurchase } from '../../../../../lib/analytics/google-ads';
 import { formatEuro } from '../../../../../lib/format-euro';
@@ -267,6 +268,8 @@ export default function OrderConfirmationPage({ params }: OrderConfirmationProps
             <p className="mb-1">{t('confirmation.confirmation_sent', 'Wir haben eine Bestätigung an Ihre Telefonnummer gesendet:')}</p>
             <NoTranslate className="block font-semibold text-lg">{order.phoneNumber}</NoTranslate>
           </div>
+
+          <OrderStickerNotice order={order} />
           
           <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
             <Link href={`/track?phoneNumber=${encodeURIComponent(order.phoneNumber)}`} 

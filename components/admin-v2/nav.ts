@@ -108,6 +108,7 @@ export function activeNavKey(pathname: string): string {
   const rest = pathname.slice(ADMIN_V2_BASE.length).replace(/^\//, '');
   const first = rest.split('/')[0];
   if (!first) return 'home';
+  if (first === 'ps5-aktion') return 'marketing';
   const found = NAV_ALL.find((item) => item.href === `${ADMIN_V2_BASE}/${first}`);
   return found ? found.key : 'home';
 }

@@ -10,6 +10,10 @@ import { verifyOrderAccessToken } from '../../../../lib/orders/access-token';
 import { rateLimit, getClientIp, logSecurityEvent } from '../../../../lib/security/rate-limit';
 import { sendOrderEtaNotification, sendOrderStatusNotification } from '../../../../lib/whatsapp';
 import { earnForCompletedOrder, reverseOrder } from '../../../../lib/loyalty/service';
+import {
+  confirmStickersForCompletedOrder,
+  reverseStickersForCancelledOrder,
+} from '../../../../lib/ps5-promo/service';
 import { syncOrderCardStatus } from '../../../../lib/telegram';
 import { ETA_MAX_MINUTES, ETA_MIN_MINUTES, isValidEtaMinutes } from '../../../../lib/orders/delay';
 
@@ -207,9 +211,15 @@ export async function PUT(request: NextRequest, { params }: Params) {
         await earnForCompletedOrder(order).catch((e) =>
           console.error('Loyalty earn on completion:', e)
         );
+        await confirmStickersForCompletedOrder(order).catch((e) =>
+          console.error('PS5 stickers confirm on completion:', e)
+        );
       } else if (status === 'cancelled') {
         await reverseOrder(order).catch((e) =>
           console.error('Loyalty reverse on cancel:', e)
+        );
+        await reverseStickersForCancelledOrder(order).catch((e) =>
+          console.error('PS5 stickers reverse on cancel:', e)
         );
       }
     }

@@ -8,6 +8,7 @@ import {
   Heart,
   Bell,
   Loader2,
+  Gamepad2,
 } from 'lucide-react';
 import AccountAuth from '../../../components/account/AccountAuth';
 import ProfileTab from '../../../components/account/ProfileTab';
@@ -15,13 +16,16 @@ import OrdersTab from '../../../components/account/OrdersTab';
 import PointsTab from '../../../components/account/PointsTab';
 import FavoritesTab from '../../../components/account/FavoritesTab';
 import NotificationsTab from '../../../components/account/NotificationsTab';
+import Ps5StickersTab from '../../../components/account/Ps5StickersTab';
+import { usePs5PromoStatus } from '../../../lib/ps5-promo/use-ps5-status';
 
-type Tab = 'profile' | 'orders' | 'points' | 'favorites' | 'notifications';
+type Tab = 'profile' | 'orders' | 'points' | 'ps5' | 'favorites' | 'notifications';
 
 const TABS: { key: Tab; label: string; icon: any }[] = [
   { key: 'profile', label: 'Profil', icon: UserIcon },
   { key: 'orders', label: 'Bestellungen', icon: ShoppingBag },
   { key: 'points', label: 'Punkte', icon: Star },
+  { key: 'ps5', label: 'PS5-Sticker', icon: Gamepad2 },
   { key: 'favorites', label: 'Favoriten', icon: Heart },
   { key: 'notifications', label: 'Mitteilungen', icon: Bell },
 ];
@@ -31,6 +35,14 @@ export default function AccountPage() {
   const [user, setUser] = useState<any>(null);
   const [tab, setTab] = useState<Tab>('profile');
   const [unread, setUnread] = useState(0);
+  const { status: ps5Status } = usePs5PromoStatus();
+
+  const showPs5Tab = Boolean(
+    ps5Status?.isVisibleOnStorefront ||
+      (ps5Status?.myCard?.confirmedStickers ?? 0) > 0 ||
+      (ps5Status?.myCard?.personalCoupons?.length ?? 0) > 0
+  );
+  const visibleTabs = TABS.filter((item) => item.key !== 'ps5' || showPs5Tab);
 
   const refreshUnread = async () => {
     try {
@@ -96,8 +108,12 @@ export default function AccountPage() {
       </div>
 
       {/* Tabs: two columns on phones, equal row on wider screens. */}
-      <div className="mb-6 grid grid-cols-2 gap-1 rounded-lg bg-white p-1 shadow-sm sm:grid-cols-5">
-        {TABS.map(({ key, label, icon: Icon }) => (
+      <div
+        className={`mb-6 grid grid-cols-2 gap-1 rounded-lg bg-white p-1 shadow-sm ${
+          showPs5Tab ? 'sm:grid-cols-6' : 'sm:grid-cols-5'
+        }`}
+      >
+        {visibleTabs.map(({ key, label, icon: Icon }) => (
           <button
             key={key}
             onClick={() => setTab(key)}
@@ -128,6 +144,7 @@ export default function AccountPage() {
         )}
         {tab === 'orders' && <OrdersTab />}
         {tab === 'points' && <PointsTab />}
+        {tab === 'ps5' && <Ps5StickersTab />}
         {tab === 'favorites' && <FavoritesTab />}
         {tab === 'notifications' && (
           <NotificationsTab onChanged={refreshUnread} />

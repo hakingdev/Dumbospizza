@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="800" y2="450" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="55%" stop-color="#1E1B4B"/>
+      <stop offset="100%" stop-color="#7C2D12"/>
+    </linearGradient>
+    <linearGradient id="glow" x1="250" y1="60" x2="550" y2="390" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#F97316" stop-opacity="0.25"/>
+    </linearGradient>
+    <linearGradient id="shell" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#CBD5E1"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="800" height="450" fill="url(#bg)"/>
+  <circle cx="430" cy="225" r="185" fill="url(#glow)"/>
+
+  <!-- Decorative Dumbos Pizza 15-Slot Sticker Card on left (3x5 grid) -->
+  <g transform="translate(65, 102) rotate(-4)">
+    <rect x="0" y="0" width="248" height="236" rx="20" fill="#1E293B" stroke="#F59E0B" stroke-width="3"/>
+    <text x="20" y="34" fill="#FBBF24" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="800">DUMBOS SAMMELKARTE</text>
+    <text x="20" y="54" fill="#E2E8F0" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600">15 Sticker = 1 Gewinnlos</text>
+
+    <!-- Row 1 (1..5 filled) -->
+    <circle cx="38" cy="92" r="16" fill="#F97316"/><text x="38" y="97" text-anchor="middle" font-size="14">🍕</text>
+    <circle cx="81" cy="92" r="16" fill="#F97316"/><text x="81" y="97" text-anchor="middle" font-size="14">🍕</text>
+    <circle cx="124" cy="92" r="16" fill="#F97316"/><text x="124" y="97" text-anchor="middle" font-size="14">🍕</text>
+    <circle cx="167" cy="92" r="16" fill="#F97316"/><text x="167" y="97" text-anchor="middle" font-size="14">🍕</text>
+    <circle cx="210" cy="92" r="16" fill="#F97316"/><text x="210" y="97" text-anchor="middle" font-size="14">🍕</text>
+
+    <!-- Row 2 (6..9 filled, 10 empty) -->
+    <circle cx="38" cy="144" r="16" fill="#F97316"/><text x="38" y="149" text-anchor="middle" font-size="14">🍕</text>
+    <circle cx="81" cy="144" r="16" fill="#F97316"/><text x="81" y="149" text-anchor="middle" font-size="14">🍕</text>
+    <circle cx="124" cy="144" r="16" fill="#F97316"/><text x="124" y="149" text-anchor="middle" font-size="14">🍕</text>
+    <circle cx="167" cy="144" r="16" fill="#F97316"/><text x="167" y="149" text-anchor="middle" font-size="14">🍕</text>
+    <circle cx="210" cy="144" r="16" fill="#334155" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <text x="210" y="148" text-anchor="middle" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="10" font-weight="700">10</text>
+
+    <!-- Row 3 (11..15 empty) -->
+    <circle cx="38" cy="196" r="16" fill="#334155" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <text x="38" y="200" text-anchor="middle" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="10" font-weight="700">11</text>
+    <circle cx="81" cy="196" r="16" fill="#334155" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <text x="81" y="200" text-anchor="middle" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="10" font-weight="700">12</text>
+    <circle cx="124" cy="196" r="16" fill="#334155" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <text x="124" y="200" text-anchor="middle" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="10" font-weight="700">13</text>
+    <circle cx="167" cy="196" r="16" fill="#334155" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <text x="167" y="200" text-anchor="middle" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="10" font-weight="700">14</text>
+    <circle cx="210" cy="196" r="16" fill="#334155" stroke="#F59E0B" stroke-width="2" stroke-dasharray="4 3"/>
+    <text x="210" y="200" text-anchor="middle" fill="#FBBF24" font-family="system-ui, sans-serif" font-size="10" font-weight="800">15</text>
+  </g>
+
+  <!-- Stylized Symmetrical Next-Gen Digital Edition Console Silhouette (No Disc Slot, No Trademarks) -->
+  <g transform="translate(415, 58)">
+    <ellipse cx="95" cy="318" rx="64" ry="12" fill="#0F172A" stroke="#475569" stroke-width="2"/>
+    <path d="M42 20 C34 115, 36 225, 48 312 L74 312 C68 220, 68 115, 74 30 Z" fill="url(#shell)"/>
+    <path d="M148 20 C156 115, 154 225, 142 312 L116 312 C122 220, 122 115, 116 30 Z" fill="url(#shell)"/>
+    <path d="M73 32 L117 32 L114 312 L76 312 Z" fill="#090D16"/>
+    <line x1="74" y1="42" x2="76" y2="295" stroke="#38BDF8" stroke-width="2.5"/>
+    <line x1="116" y1="42" x2="114" y2="295" stroke="#38BDF8" stroke-width="2.5"/>
+    <line x1="38" y1="158" x2="152" y2="158" stroke="#1E293B" stroke-width="3"/>
+    <rect x="92" y="255" width="6" height="12" rx="3" fill="#475569"/>
+    <rect x="92" y="276" width="6" height="6" rx="3" fill="#38BDF8"/>
+  </g>
+
+  <!-- Stylized Generic Wireless Gamepad Silhouette -->
+  <g transform="translate(545, 250)">
+    <path d="M38 45 C52 22, 138 22, 152 45 L172 108 C177 126, 156 138, 142 122 L122 92 L68 92 L48 122 C34 138, 13 126, 18 108 Z" fill="url(#shell)" stroke="#94A3B8" stroke-width="2"/>
+    <path d="M62 92 L128 92 L118 68 L72 68 Z" fill="#0F172A"/>
+    <rect x="72" y="34" width="46" height="22" rx="5" fill="#E2E8F0" stroke="#38BDF8" stroke-width="1.5"/>
+    <rect x="46" y="52" width="16" height="6" rx="2" fill="#334155"/>
+    <rect x="51" y="47" width="6" height="16" rx="2" fill="#334155"/>
+    <circle cx="136" cy="48" r="3.5" fill="#334155"/>
+    <circle cx="144" cy="55" r="3.5" fill="#334155"/>
+    <circle cx="128" cy="55" r="3.5" fill="#334155"/>
+    <circle cx="136" cy="62" r="3.5" fill="#334155"/>
+    <circle cx="74" cy="76" r="10" fill="#1E293B" stroke="#475569" stroke-width="2"/>
+    <circle cx="116" cy="76" r="10" fill="#1E293B" stroke="#475569" stroke-width="2"/>
+  </g>
+
+  <!-- Top left pill -->
+  <rect x="36" y="28" width="275" height="36" rx="18" fill="#F97316"/>
+  <text x="173" y="51" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="800" letter-spacing="0.5">COMMUNITY-GEWINNSPIEL · AB 18 J.</text>
+</svg>

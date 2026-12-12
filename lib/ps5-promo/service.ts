@@ -1,0 +1,1865 @@
+import crypto from 'crypto';
+import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import db from '../db/client';
+import { genObjectId } from '../db/object-id';
+import {
+  coupons,
+  orders,
+  promoCampaigns,
+  promoCouponBindings,
+  promoDraws,
+  promoStickerLedger,
+  users,
+  type PromoCampaign,
+  type PromoDrawRow,
+} from '../db/schema';
+import { getLoyaltyRules } from '../loyalty/config';
+import { isLieferandoOrder, ownRevenueSqlFor } from '../orders/order-source';
+import { composeSmsText } from '../sms/segments';
+import { getSmsUnsubscribeSet } from '../sms/suppression';
+import { getTwilioSmsConfig, sendSms } from '../sms/twilio';
+import {
+  abbreviateWinnerName,
+  maskPhoneE164,
+  normalizePromoPhoneE164,
+  phoneDigitsSuffix,
+} from './phone';
+import {
+  DEFAULT_PS5_CAMPAIGN_SLUG,
+  buildTicketPool,
+  computeEligibleOrderAmountEur,
+  computeOrderStickers,
+  computeTicketsCount,
+  getDefaultPs5CampaignConfig,
+  isCompletionBeforeCutoff,
+  isOrderInCollectionWindow,
+  resolveDrawPrizeType,
+  type Ps5CampaignConfig,
+  type TicketPoolEntry,
+} from './rules';
+
+let ensureTablesPromise: Promise<void> | null = null;
+
+/**
+ * Идемпотентно создаёт таблицы акции (если миграция 0019 ещё не прогнана вручную).
+ * Не трогает существующие таблицы orders/coupons.
+ */
+export async function ensurePs5PromoTables(): Promise<void> {
+  if (!ensureTablesPromise) {
+    ensureTablesPromise = (async () => {
+      await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "promo_campaigns" (
+          "id" text PRIMARY KEY NOT NULL,
+          "slug" text NOT NULL,
+          "title" text NOT NULL,
+          "is_active" boolean DEFAULT false NOT NULL,
+          "show_in_modal" boolean DEFAULT true NOT NULL,
+          "starts_at" timestamp with time zone NOT NULL,
+          "collect_ends_at" timestamp with time zone NOT NULL,
+          "completion_cutoff_at" timestamp with time zone NOT NULL,
+          "draw_at" timestamp with time zone NOT NULL,
+          "ps5_unlock_tickets" integer DEFAULT 15 NOT NULL,
+          "prize_title" text DEFAULT 'Sony PlayStation 5 Digital Edition (Slim)' NOT NULL,
+          "fallback_voucher_count" integer DEFAULT 4 NOT NULL,
+          "fallback_voucher_amount_eur" double precision DEFAULT 25 NOT NULL,
+          "fallback_valid_from" timestamp with time zone NOT NULL,
+          "fallback_valid_to" timestamp with time zone NOT NULL,
+          "eur_per_sticker" double precision DEFAULT 30 NOT NULL,
+          "min_order_eur" double precision DEFAULT 30 NOT NULL,
+          "stickers_per_ticket" integer DEFAULT 15 NOT NULL,
+          "first_order_bonus" integer DEFAULT 1 NOT NULL,
+          "consolation_min_stickers" integer DEFAULT 3 NOT NULL,
+          "consolation_discount_pct" double precision DEFAULT 10 NOT NULL,
+          "consolation_valid_from" timestamp with time zone NOT NULL,
+          "consolation_valid_to" timestamp with time zone NOT NULL,
+          "instagram_handle" text DEFAULT '' NOT NULL,
+          "popup_image_url" text DEFAULT '/images/ps5-aktion-hero.jpg' NOT NULL,
+          "popup_image_is_symbolbild" boolean DEFAULT true NOT NULL,
+          "excluded_phones_e164" jsonb DEFAULT '[]'::jsonb NOT NULL,
+          "consolation_issued_at" timestamp with time zone,
+          "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+          "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+        );
+      `);
+      await db.execute(
+        sql`CREATE UNIQUE INDEX IF NOT EXISTS "promo_campaigns_slug_uq" ON "promo_campaigns" ("slug");`
+      );
+      await db.execute(
+        sql`ALTER TABLE "promo_campaigns" ALTER COLUMN "is_active" SET DEFAULT false;`
+      );
+      await db.execute(
+        sql`ALTER TABLE "promo_campaigns" ALTER COLUMN "stickers_per_ticket" SET DEFAULT 15;`
+      );
+      await db.execute(
+        sql`UPDATE "promo_campaigns" SET "popup_image_url" = '/images/ps5-aktion-hero.jpg' WHERE "popup_image_url" = '/images/ps5-aktion-symbolbild.svg';`
+      );
+      await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "promo_sticker_ledger" (
+          "id" text PRIMARY KEY NOT NULL,
+          "campaign_id" text NOT NULL,
+          "phone_e164" text NOT NULL,
+          "order_id" text,
+          "order_number" text,
+          "customer_name" text,
+          "delta" integer NOT NULL,
+          "reason" text NOT NULL,
+          "status" text DEFAULT 'pending' NOT NULL,
+          "eligible_amount_eur" double precision,
+          "created_by" text,
+          "note" text,
+          "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+          "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+        );
+      `);
+      await db.execute(sql`
+        CREATE UNIQUE INDEX IF NOT EXISTS "promo_ledger_order_reason_uq"
+          ON "promo_sticker_ledger" ("campaign_id", "order_id", "reason")
+          WHERE "order_id" IS NOT NULL AND "reason" IN ('order', 'first_order_bonus', 'cancel');
+      `);
+      await db.execute(sql`
+        CREATE UNIQUE INDEX IF NOT EXISTS "promo_ledger_first_bonus_phone_uq"
+          ON "promo_sticker_ledger" ("campaign_id", "phone_e164")
+          WHERE "reason" = 'first_order_bonus' AND "status" <> 'void';
+      `);
+      await db.execute(sql`
+        CREATE INDEX IF NOT EXISTS "promo_ledger_campaign_phone_idx"
+          ON "promo_sticker_ledger" ("campaign_id", "phone_e164", "status");
+      `);
+      await db.execute(sql`
+        CREATE INDEX IF NOT EXISTS "promo_ledger_campaign_order_idx"
+          ON "promo_sticker_ledger" ("campaign_id", "order_id");
+      `);
+      await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "promo_draws" (
+          "id" text PRIMARY KEY NOT NULL,
+          "campaign_id" text NOT NULL,
+          "executed_at" timestamp with time zone DEFAULT now() NOT NULL,
+          "executed_by" text NOT NULL,
+          "random_source" text NOT NULL,
+          "random_proof_note" text,
+          "total_tickets" integer NOT NULL,
+          "ps5_threshold_at_draw" integer NOT NULL,
+          "winner_ticket_no" integer NOT NULL,
+          "winner_phone_e164" text NOT NULL,
+          "winner_display_name" text,
+          "publish_name_consent" boolean DEFAULT false NOT NULL,
+          "prize_type" text NOT NULL,
+          "voucher_codes" jsonb DEFAULT '[]'::jsonb NOT NULL,
+          "tickets_snapshot" jsonb DEFAULT '[]'::jsonb NOT NULL,
+          "status" text DEFAULT 'done' NOT NULL,
+          "redraw_reason" text,
+          "created_at" timestamp with time zone DEFAULT now() NOT NULL
+        );
+      `);
+      await db.execute(sql`
+        CREATE INDEX IF NOT EXISTS "promo_draws_campaign_idx"
+          ON "promo_draws" ("campaign_id", "executed_at");
+      `);
+      await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "promo_coupon_bindings" (
+          "id" text PRIMARY KEY NOT NULL,
+          "campaign_id" text NOT NULL,
+          "coupon_code" text NOT NULL,
+          "phone_e164" text NOT NULL,
+          "kind" text NOT NULL,
+          "sms_sent_at" timestamp with time zone,
+          "created_at" timestamp with time zone DEFAULT now() NOT NULL
+        );
+      `);
+      await db.execute(sql`
+        CREATE UNIQUE INDEX IF NOT EXISTS "promo_coupon_bindings_code_uq"
+          ON "promo_coupon_bindings" ("coupon_code");
+      `);
+      await db.execute(sql`
+        CREATE INDEX IF NOT EXISTS "promo_coupon_bindings_phone_idx"
+          ON "promo_coupon_bindings" ("campaign_id", "phone_e164");
+      `);
+    })().catch((err) => {
+      ensureTablesPromise = null;
+      throw err;
+    });
+  }
+  return ensureTablesPromise;
+}
+
+function rowToConfig(row: PromoCampaign): Ps5CampaignConfig {
+  return {
+    id: row.id,
+    slug: row.slug,
+    title: row.title,
+    isActive: row.isActive,
+    showInModal: row.showInModal,
+    startsAt: new Date(row.startsAt),
+    collectEndsAt: new Date(row.collectEndsAt),
+    completionCutoffAt: new Date(row.completionCutoffAt),
+    drawAt: new Date(row.drawAt),
+    ps5UnlockTickets: row.ps5UnlockTickets,
+    prizeTitle: row.prizeTitle,
+    fallbackVoucherCount: row.fallbackVoucherCount,
+    fallbackVoucherAmountEur: row.fallbackVoucherAmountEur,
+    fallbackValidFrom: new Date(row.fallbackValidFrom),
+    fallbackValidTo: new Date(row.fallbackValidTo),
+    eurPerSticker: row.eurPerSticker,
+    minOrderEur: row.minOrderEur,
+    stickersPerTicket: row.stickersPerTicket,
+    firstOrderBonus: row.firstOrderBonus,
+    consolationMinStickers: row.consolationMinStickers,
+    consolationDiscountPct: row.consolationDiscountPct,
+    consolationValidFrom: new Date(row.consolationValidFrom),
+    consolationValidTo: new Date(row.consolationValidTo),
+    instagramHandle: row.instagramHandle || '',
+    popupImageUrl:
+      !row.popupImageUrl || row.popupImageUrl === '/images/ps5-aktion-symbolbild.svg'
+        ? '/images/ps5-aktion-hero.jpg'
+        : row.popupImageUrl,
+    popupImageIsSymbolbild: row.popupImageIsSymbolbild,
+    excludedPhonesE164: Array.isArray(row.excludedPhonesE164) ? row.excludedPhonesE164 : [],
+    consolationIssuedAt: row.consolationIssuedAt ? new Date(row.consolationIssuedAt) : null,
+  };
+}
+
+/** Получить (или создать при первом вызове) основную кампанию акции PS5. */
+export async function getOrCreatePs5Campaign(): Promise<Ps5CampaignConfig> {
+  await ensurePs5PromoTables();
+  const existing = await db
+    .select()
+    .from(promoCampaigns)
+    .where(eq(promoCampaigns.slug, DEFAULT_PS5_CAMPAIGN_SLUG))
+    .limit(1);
+  if (existing[0]) return rowToConfig(existing[0]);
+
+  const def = getDefaultPs5CampaignConfig();
+  const inserted = await db
+    .insert(promoCampaigns)
+    .values({
+      id: genObjectId(),
+      slug: def.slug,
+      title: def.title,
+      isActive: def.isActive,
+      showInModal: def.showInModal,
+      startsAt: def.startsAt,
+      collectEndsAt: def.collectEndsAt,
+      completionCutoffAt: def.completionCutoffAt,
+      drawAt: def.drawAt,
+      ps5UnlockTickets: def.ps5UnlockTickets,
+      prizeTitle: def.prizeTitle,
+      fallbackVoucherCount: def.fallbackVoucherCount,
+      fallbackVoucherAmountEur: def.fallbackVoucherAmountEur,
+      fallbackValidFrom: def.fallbackValidFrom,
+      fallbackValidTo: def.fallbackValidTo,
+      eurPerSticker: def.eurPerSticker,
+      minOrderEur: def.minOrderEur,
+      stickersPerTicket: def.stickersPerTicket,
+      firstOrderBonus: def.firstOrderBonus,
+      consolationMinStickers: def.consolationMinStickers,
+      consolationDiscountPct: def.consolationDiscountPct,
+      consolationValidFrom: def.consolationValidFrom,
+      consolationValidTo: def.consolationValidTo,
+      instagramHandle: def.instagramHandle,
+      popupImageUrl: def.popupImageUrl,
+      popupImageIsSymbolbild: def.popupImageIsSymbolbild,
+      excludedPhonesE164: def.excludedPhonesE164,
+    })
+    .onConflictDoNothing()
+    .returning();
+
+  if (inserted[0]) return rowToConfig(inserted[0]);
+
+  const again = await db
+    .select()
+    .from(promoCampaigns)
+    .where(eq(promoCampaigns.slug, DEFAULT_PS5_CAMPAIGN_SLUG))
+    .limit(1);
+  return again[0] ? rowToConfig(again[0]) : def;
+}
+
+/** Проверить, исключён ли номер сотрудника (users.role admin/staff или список исключений кампании). */
+export async function isExcludedStaffPhone(
+  phoneE164: string,
+  campaign: Pick<Ps5CampaignConfig, 'excludedPhonesE164'>
+): Promise<boolean> {
+  if (campaign.excludedPhonesE164.includes(phoneE164)) return true;
+
+  const staffUsers = await db
+    .select({ phoneNumber: users.phoneNumber })
+    .from(users)
+    .where(inArray(users.role, ['admin', 'staff']));
+
+  return staffUsers.some((u) => normalizePromoPhoneE164(u.phoneNumber) === phoneE164);
+}
+
+/** Множество всех исключённых E.164 номеров сотрудников для быстрых агрегаций. */
+export async function getExcludedStaffPhoneSet(
+  campaign: Pick<Ps5CampaignConfig, 'excludedPhonesE164'>
+): Promise<Set<string>> {
+  const set = new Set<string>(campaign.excludedPhonesE164);
+  const staffUsers = await db
+    .select({ phoneNumber: users.phoneNumber })
+    .from(users)
+    .where(inArray(users.role, ['admin', 'staff']));
+  for (const u of staffUsers) {
+    const norm = normalizePromoPhoneE164(u.phoneNumber);
+    if (norm) set.add(norm);
+  }
+  return set;
+}
+
+/**
+ * Был ли у нормализованного номера хотя бы один completed-заказ (вне Lieferando)
+ * ДО указанного заказа? Сравнивает по последним 8 цифрам в SQL + точной E.164 нормализации в JS.
+ */
+export async function hasPriorCompletedOrderForPhone(
+  phoneE164: string,
+  excludeOrderId: string,
+  beforeDate?: Date
+): Promise<boolean> {
+  const suffix = phoneDigitsSuffix(phoneE164, 8);
+  if (!suffix) return false;
+
+  const rows = await db
+    .select({
+      id: orders.id,
+      phoneNumber: orders.phoneNumber,
+      createdAt: orders.createdAt,
+    })
+    .from(orders)
+    .where(
+      and(
+        eq(orders.status, 'completed'),
+        ownRevenueSqlFor(orders.source),
+        ne(orders.id, excludeOrderId),
+        sql`right(regexp_replace(${orders.phoneNumber}, '[^0-9]', '', 'g'), 8) = ${suffix}`
+      )
+    );
+
+  for (const r of rows) {
+    if (normalizePromoPhoneE164(r.phoneNumber) !== phoneE164) continue;
+    if (beforeDate && r.createdAt && new Date(r.createdAt) >= beforeDate) continue;
+    return true;
+  }
+  return false;
+}
+
+async function computeBreakdownForOrder(order: any, campaign: Ps5CampaignConfig) {
+  let pointValueEuro = 1;
+  try {
+    const loyaltyRules = await getLoyaltyRules();
+    if (loyaltyRules?.pointValueEuro) pointValueEuro = loyaltyRules.pointValueEuro;
+  } catch {
+    /* default 1 € */
+  }
+
+  const eligibleAmountEur = computeEligibleOrderAmountEur({
+    ...order,
+    pointValueEuro,
+  });
+
+  const orderId = String(order._id || order.id || '');
+  const phoneE164 = normalizePromoPhoneE164(order.phoneNumber);
+  if (!phoneE164 || !orderId) return null;
+
+  const orderCreatedAt = order.createdAt ? new Date(order.createdAt) : new Date();
+  if (!isOrderInCollectionWindow(orderCreatedAt, campaign)) return null;
+  if (isLieferandoOrder(order)) return null;
+  if (order.source && order.source !== 'website') return null;
+  if (await isExcludedStaffPhone(phoneE164, campaign)) return null;
+
+  // Есть ли уже не-void бонус первого заказа в журнале этой кампании?
+  const existingBonus = await db
+    .select({ id: promoStickerLedger.id, orderId: promoStickerLedger.orderId })
+    .from(promoStickerLedger)
+    .where(
+      and(
+        eq(promoStickerLedger.campaignId, campaign.id),
+        eq(promoStickerLedger.phoneE164, phoneE164),
+        eq(promoStickerLedger.reason, 'first_order_bonus'),
+        ne(promoStickerLedger.status, 'void')
+      )
+    )
+    .limit(1);
+
+  const alreadyHasBonusOnOtherOrder =
+    existingBonus.length > 0 && existingBonus[0]!.orderId !== orderId;
+
+  const hadPriorCompleted = alreadyHasBonusOnOtherOrder
+    ? true
+    : await hasPriorCompletedOrderForPhone(phoneE164, orderId, orderCreatedAt);
+
+  const breakdown = computeOrderStickers({
+    eligibleAmountEur,
+    isFirstOrderEver: !hadPriorCompleted,
+    config: campaign,
+  });
+
+  return {
+    orderId,
+    orderNumber: order.orderNumber ? String(order.orderNumber) : null,
+    customerName: order.customerName ? String(order.customerName) : null,
+    phoneE164,
+    breakdown,
+  };
+}
+
+/**
+ * Записать ожидаемые ('pending') наклейки сразу после оформления/оплаты заказа.
+ * Идемпотентно благодаря partial unique индексам.
+ */
+export async function recordPendingStickersForOrder(order: any): Promise<number> {
+  const campaign = await getOrCreatePs5Campaign();
+  const info = await computeBreakdownForOrder(order, campaign);
+  if (!info || info.breakdown.totalStickers <= 0) return 0;
+
+  await db
+    .insert(promoStickerLedger)
+    .values({
+      id: genObjectId(),
+      campaignId: campaign.id,
+      phoneE164: info.phoneE164,
+      orderId: info.orderId,
+      orderNumber: info.orderNumber,
+      customerName: info.customerName,
+      delta: info.breakdown.baseStickers,
+      reason: 'order',
+      status: 'pending',
+      eligibleAmountEur: info.breakdown.eligibleAmountEur,
+      note: info.orderNumber ? `Bestellung #${info.orderNumber}` : null,
+    })
+    .onConflictDoNothing();
+
+  if (info.breakdown.bonusStickers > 0) {
+    await db
+      .insert(promoStickerLedger)
+      .values({
+        id: genObjectId(),
+        campaignId: campaign.id,
+        phoneE164: info.phoneE164,
+        orderId: info.orderId,
+        orderNumber: info.orderNumber,
+        customerName: info.customerName,
+        delta: info.breakdown.bonusStickers,
+        reason: 'first_order_bonus',
+        status: 'pending',
+        eligibleAmountEur: info.breakdown.eligibleAmountEur,
+        note: 'Neukunden-Bonus (+1 Sticker)',
+      })
+      .onConflictDoNothing();
+  }
+
+  return info.breakdown.totalStickers;
+}
+
+/**
+ * Подтвердить наклейки при переходе заказа в статус 'completed' (доставлен / выдан).
+ * Идемпотентно: повторный вызов не задваивает наклейки.
+ */
+export async function confirmStickersForCompletedOrder(
+  order: any,
+  completedAt: Date = new Date()
+): Promise<{ earned: number; totalConfirmed: number; tickets: number } | null> {
+  const campaign = await getOrCreatePs5Campaign();
+  const orderId = String(order._id || order.id || '');
+  if (!orderId) return null;
+
+  // Если заказ завершён ПОСЛЕ дедлайна перед розыгрышем — pending аннулируем.
+  if (!isCompletionBeforeCutoff(completedAt, campaign)) {
+    await db
+      .update(promoStickerLedger)
+      .set({ status: 'void', note: 'Завершён после дедлайна перед розыгрышем' })
+      .where(
+        and(
+          eq(promoStickerLedger.campaignId, campaign.id),
+          eq(promoStickerLedger.orderId, orderId),
+          eq(promoStickerLedger.status, 'pending')
+        )
+      );
+    return null;
+  }
+
+  const info = await computeBreakdownForOrder(order, campaign);
+  if (!info || info.breakdown.totalStickers <= 0) {
+    // На случай если клиента пометили сотрудником уже после оформления заказа
+    await db
+      .update(promoStickerLedger)
+      .set({ status: 'void' })
+      .where(
+        and(
+          eq(promoStickerLedger.campaignId, campaign.id),
+          eq(promoStickerLedger.orderId, orderId),
+          eq(promoStickerLedger.status, 'pending')
+        )
+      );
+    return null;
+  }
+
+  // Уже подтверждено ранее?
+  const existingConfirmed = await db
+    .select({ id: promoStickerLedger.id, delta: promoStickerLedger.delta })
+    .from(promoStickerLedger)
+    .where(
+      and(
+        eq(promoStickerLedger.campaignId, campaign.id),
+        eq(promoStickerLedger.orderId, orderId),
+        eq(promoStickerLedger.status, 'confirmed'),
+        inArray(promoStickerLedger.reason, ['order', 'first_order_bonus'])
+      )
+    );
+
+  let newlyConfirmed = false;
+
+  if (existingConfirmed.length === 0) {
+    const promoted = await db
+      .update(promoStickerLedger)
+      .set({
+        status: 'confirmed',
+        customerName: info.customerName,
+        orderNumber: info.orderNumber,
+      })
+      .where(
+        and(
+          eq(promoStickerLedger.campaignId, campaign.id),
+          eq(promoStickerLedger.orderId, orderId),
+          eq(promoStickerLedger.status, 'pending')
+        )
+      )
+      .returning({ id: promoStickerLedger.id });
+
+    if (promoted.length > 0) {
+      newlyConfirmed = true;
+    } else {
+      // Если pending не создавался (напр. телефонный заказ сразу закрыли в completed)
+      const insOrder = await db
+        .insert(promoStickerLedger)
+        .values({
+          id: genObjectId(),
+          campaignId: campaign.id,
+          phoneE164: info.phoneE164,
+          orderId: info.orderId,
+          orderNumber: info.orderNumber,
+          customerName: info.customerName,
+          delta: info.breakdown.baseStickers,
+          reason: 'order',
+          status: 'confirmed',
+          eligibleAmountEur: info.breakdown.eligibleAmountEur,
+          note: info.orderNumber ? `Bestellung #${info.orderNumber}` : null,
+        })
+        .onConflictDoNothing()
+        .returning({ id: promoStickerLedger.id });
+
+      if (insOrder.length > 0) newlyConfirmed = true;
+
+      if (info.breakdown.bonusStickers > 0) {
+        await db
+          .insert(promoStickerLedger)
+          .values({
+            id: genObjectId(),
+            campaignId: campaign.id,
+            phoneE164: info.phoneE164,
+            orderId: info.orderId,
+            orderNumber: info.orderNumber,
+            customerName: info.customerName,
+            delta: info.breakdown.bonusStickers,
+            reason: 'first_order_bonus',
+            status: 'confirmed',
+            eligibleAmountEur: info.breakdown.eligibleAmountEur,
+            note: 'Neukunden-Bonus (+1 Sticker)',
+          })
+          .onConflictDoNothing();
+      }
+    }
+  }
+
+  const summary = await getParticipantBalance(campaign.id, info.phoneE164, campaign.stickersPerTicket);
+
+  // Отправка SMS о наклейках — СТРОГО только при согласии на SMS-маркетинг (UWG § 7 Abs. 2)
+  if (newlyConfirmed && order.smsMarketingConsent === true) {
+    maybeSendStickerSms({
+      phoneE164: info.phoneE164,
+      earned: info.breakdown.totalStickers,
+      confirmedStickers: summary.confirmedStickers,
+      tickets: summary.tickets,
+      stickersPerTicket: campaign.stickersPerTicket,
+    }).catch((err) => console.error('[ps5-promo] sticker SMS error:', err));
+  }
+
+  return {
+    earned: info.breakdown.totalStickers,
+    totalConfirmed: summary.confirmedStickers,
+    tickets: summary.tickets,
+  };
+}
+
+async function maybeSendStickerSms(params: {
+  phoneE164: string;
+  earned: number;
+  confirmedStickers: number;
+  tickets: number;
+  stickersPerTicket: number;
+}): Promise<void> {
+  const twilio = getTwilioSmsConfig();
+  if (!twilio) return;
+  const unsubscribed = await getSmsUnsubscribeSet();
+  if (unsubscribed.has(params.phoneE164)) return;
+
+  const rem = params.confirmedStickers % params.stickersPerTicket;
+  const needed = rem === 0 && params.confirmedStickers > 0 ? 0 : params.stickersPerTicket - rem;
+  const progressHint =
+    needed === 0
+      ? `Karte voll (${params.tickets} Los${params.tickets === 1 ? '' : 'e'})!`
+      : `Noch ${needed} bis zum Los.`;
+  const body = composeSmsText(
+    `Dumbos Pizza: +${params.earned} PS5-Sticker! Stand: ${params.confirmedStickers} Sticker (${params.tickets} Lose). ${progressHint} Infos: dumbospizza.de/aktion-ps5`
+  );
+  await sendSms(twilio, params.phoneE164, body);
+}
+
+/**
+ * Реверс наклеек при отмене заказа ('cancelled'):
+ *  - pending -> void (освобождает first_order_bonus слот);
+ *  - confirmed -> компенсирующая отрицательная строка 'cancel' (идемпотентно) + void на first_order_bonus.
+ */
+export async function reverseStickersForCancelledOrder(order: any): Promise<void> {
+  const campaign = await getOrCreatePs5Campaign();
+  const orderId = String(order._id || order.id || '');
+  if (!orderId) return;
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(promoStickerLedger)
+      .set({ status: 'void', note: 'Bestellung storniert (vor Abschluss)' })
+      .where(
+        and(
+          eq(promoStickerLedger.campaignId, campaign.id),
+          eq(promoStickerLedger.orderId, orderId),
+          eq(promoStickerLedger.status, 'pending')
+        )
+      );
+
+    const confirmedRows = await tx
+      .select()
+      .from(promoStickerLedger)
+      .where(
+        and(
+          eq(promoStickerLedger.campaignId, campaign.id),
+          eq(promoStickerLedger.orderId, orderId),
+          eq(promoStickerLedger.status, 'confirmed')
+        )
+      );
+
+    const alreadyCancelled = confirmedRows.some((r) => r.reason === 'cancel');
+    if (alreadyCancelled) return;
+
+    const orderRows = confirmedRows.filter(
+      (r) => r.reason === 'order' || r.reason === 'first_order_bonus'
+    );
+    if (orderRows.length === 0) return;
+
+    // Если среди подтверждённых был first_order_bonus, переводим его в void,
+    // а компенсируем только 'order'-строку, чтобы баланс ровно вернулся в 0 и бонус освободился.
+    const bonusRow = orderRows.find((r) => r.reason === 'first_order_bonus');
+    if (bonusRow) {
+      await tx
+        .update(promoStickerLedger)
+        .set({ status: 'void', note: 'Bestellung storniert (Neukunden-Bonus freigegeben)' })
+        .where(eq(promoStickerLedger.id, bonusRow.id));
+    }
+
+    const baseSum = orderRows
+      .filter((r) => r.reason === 'order')
+      .reduce((acc, r) => acc + r.delta, 0);
+
+    if (baseSum > 0) {
+      const ref = orderRows[0]!;
+      await tx
+        .insert(promoStickerLedger)
+        .values({
+          id: genObjectId(),
+          campaignId: campaign.id,
+          phoneE164: ref.phoneE164,
+          orderId,
+          orderNumber: ref.orderNumber,
+          customerName: ref.customerName,
+          delta: -baseSum,
+          reason: 'cancel',
+          status: 'confirmed',
+          note: ref.orderNumber
+            ? `Stornierung Bestellung #${ref.orderNumber}`
+            : 'Stornierung Bestellung',
+        })
+        .onConflictDoNothing();
+    }
+  });
+}
+
+export async function getParticipantBalance(
+  campaignId: string,
+  phoneE164: string,
+  stickersPerTicket = 15
+): Promise<{
+  confirmedStickers: number;
+  pendingStickers: number;
+  tickets: number;
+  stickersInCurrentCard: number;
+  stickersNeededForNextTicket: number;
+}> {
+  const rows = await db
+    .select({
+      status: promoStickerLedger.status,
+      sum: sql<number>`coalesce(sum(${promoStickerLedger.delta}), 0)::int`,
+    })
+    .from(promoStickerLedger)
+    .where(
+      and(
+        eq(promoStickerLedger.campaignId, campaignId),
+        eq(promoStickerLedger.phoneE164, phoneE164),
+        inArray(promoStickerLedger.status, ['confirmed', 'pending'])
+      )
+    )
+    .groupBy(promoStickerLedger.status);
+
+  let confirmed = 0;
+  let pending = 0;
+  for (const r of rows) {
+    if (r.status === 'confirmed') confirmed = Math.max(0, Number(r.sum) || 0);
+    if (r.status === 'pending') pending = Math.max(0, Number(r.sum) || 0);
+  }
+
+  const per = Math.max(1, Math.floor(stickersPerTicket));
+  const tickets = computeTicketsCount(confirmed, per);
+  const stickersInCurrentCard = confirmed % per;
+  const stickersNeededForNextTicket = per - stickersInCurrentCard;
+
+  return {
+    confirmedStickers: confirmed,
+    pendingStickers: pending,
+    tickets,
+    stickersInCurrentCard,
+    stickersNeededForNextTicket,
+  };
+}
+
+export interface PublicCampaignProgress {
+  campaign: {
+    slug: string;
+    title: string;
+    isActive: boolean;
+    showInModal: boolean;
+    startsAt: string;
+    collectEndsAt: string;
+    completionCutoffAt: string;
+    drawAt: string;
+    ps5UnlockTickets: number;
+    prizeTitle: string;
+    fallbackVoucherCount: number;
+    fallbackVoucherAmountEur: number;
+    eurPerSticker: number;
+    minOrderEur: number;
+    stickersPerTicket: number;
+    firstOrderBonus: number;
+    consolationMinStickers: number;
+    consolationDiscountPct: number;
+    instagramHandle: string;
+    popupImageUrl: string;
+    popupImageIsSymbolbild: boolean;
+  };
+  totalConfirmedTickets: number;
+  ticketsRemainingForPs5: number;
+  ps5Unlocked: boolean;
+  /** Видна ли акция сейчас на витрине (включена в админке И наступила дата старта / есть розыгрыш). */
+  isVisibleOnStorefront: boolean;
+  /** Начисляются ли прямо сейчас стикеры за новые заказы (включена И внутри окна startsAt..collectEndsAt). */
+  isAcceptingOrdersNow: boolean;
+  activeDraw: {
+    executedAt: string;
+    totalTickets: number;
+    winnerTicketNo: number;
+    winnerPublicLabel: string;
+    prizeType: string;
+    randomSource: string;
+  } | null;
+}
+
+/** Публичное состояние акции и общей шкалы «PS5 freischalten» (без ПДн участников). */
+export async function getPublicCampaignProgress(): Promise<PublicCampaignProgress> {
+  try {
+    const campaign = await getOrCreatePs5Campaign();
+    const excluded = await getExcludedStaffPhoneSet(campaign);
+
+    const participantRows = await db
+      .select({
+        phoneE164: promoStickerLedger.phoneE164,
+        confirmed: sql<number>`coalesce(sum(${promoStickerLedger.delta}), 0)::int`,
+      })
+      .from(promoStickerLedger)
+      .where(
+        and(
+          eq(promoStickerLedger.campaignId, campaign.id),
+          eq(promoStickerLedger.status, 'confirmed')
+        )
+      )
+      .groupBy(promoStickerLedger.phoneE164);
+
+    let totalConfirmedTickets = 0;
+    for (const r of participantRows) {
+      if (excluded.has(r.phoneE164)) continue;
+      totalConfirmedTickets += computeTicketsCount(
+        Math.max(0, Number(r.confirmed) || 0),
+        campaign.stickersPerTicket
+      );
+    }
+
+    const draws = await db
+      .select()
+      .from(promoDraws)
+      .where(and(eq(promoDraws.campaignId, campaign.id), eq(promoDraws.status, 'done')))
+      .orderBy(desc(promoDraws.executedAt))
+      .limit(1);
+
+    const draw = draws[0] || null;
+    const ticketsRemainingForPs5 = Math.max(
+      0,
+      campaign.ps5UnlockTickets - totalConfirmedTickets
+    );
+    const nowMs = Date.now();
+    const notEnded = nowMs <= campaign.collectEndsAt.getTime();
+    // Владелец включает акцию вручную из админки: пока isActive = true, она сразу видна на витрине.
+    const isAcceptingOrdersNow = campaign.isActive && notEnded;
+    const isVisibleOnStorefront = campaign.isActive;
+
+    return {
+      campaign: {
+        slug: campaign.slug,
+        title: campaign.title,
+        isActive: campaign.isActive,
+        showInModal: campaign.showInModal,
+        startsAt: campaign.startsAt.toISOString(),
+        collectEndsAt: campaign.collectEndsAt.toISOString(),
+        completionCutoffAt: campaign.completionCutoffAt.toISOString(),
+        drawAt: campaign.drawAt.toISOString(),
+        ps5UnlockTickets: campaign.ps5UnlockTickets,
+        prizeTitle: campaign.prizeTitle,
+        fallbackVoucherCount: campaign.fallbackVoucherCount,
+        fallbackVoucherAmountEur: campaign.fallbackVoucherAmountEur,
+        eurPerSticker: campaign.eurPerSticker,
+        minOrderEur: campaign.minOrderEur,
+        stickersPerTicket: campaign.stickersPerTicket,
+        firstOrderBonus: campaign.firstOrderBonus,
+        consolationMinStickers: campaign.consolationMinStickers,
+        consolationDiscountPct: campaign.consolationDiscountPct,
+        instagramHandle: campaign.instagramHandle,
+        popupImageUrl: campaign.popupImageUrl,
+        popupImageIsSymbolbild: campaign.popupImageIsSymbolbild,
+      },
+      totalConfirmedTickets,
+      ticketsRemainingForPs5,
+      ps5Unlocked: totalConfirmedTickets >= campaign.ps5UnlockTickets,
+      isVisibleOnStorefront,
+      isAcceptingOrdersNow,
+      activeDraw: draw
+        ? {
+            executedAt: new Date(draw.executedAt).toISOString(),
+            totalTickets: draw.totalTickets,
+            winnerTicketNo: draw.winnerTicketNo,
+            winnerPublicLabel:
+              draw.publishNameConsent && draw.winnerDisplayName
+                ? `Los #${draw.winnerTicketNo} (${draw.winnerDisplayName})`
+                : `Los #${draw.winnerTicketNo}`,
+            prizeType: draw.prizeType,
+            randomSource: draw.randomSource,
+          }
+        : null,
+    };
+  } catch (error) {
+    console.error('[ps5-promo] fallback public progress (DB unavailable):', error);
+    const def = getDefaultPs5CampaignConfig();
+    return {
+      campaign: {
+        slug: def.slug,
+        title: def.title,
+        isActive: def.isActive,
+        showInModal: def.showInModal,
+        startsAt: def.startsAt.toISOString(),
+        collectEndsAt: def.collectEndsAt.toISOString(),
+        completionCutoffAt: def.completionCutoffAt.toISOString(),
+        drawAt: def.drawAt.toISOString(),
+        ps5UnlockTickets: def.ps5UnlockTickets,
+        prizeTitle: def.prizeTitle,
+        fallbackVoucherCount: def.fallbackVoucherCount,
+        fallbackVoucherAmountEur: def.fallbackVoucherAmountEur,
+        eurPerSticker: def.eurPerSticker,
+        minOrderEur: def.minOrderEur,
+        stickersPerTicket: def.stickersPerTicket,
+        firstOrderBonus: def.firstOrderBonus,
+        consolationMinStickers: def.consolationMinStickers,
+        consolationDiscountPct: def.consolationDiscountPct,
+        instagramHandle: def.instagramHandle,
+        popupImageUrl: def.popupImageUrl,
+        popupImageIsSymbolbild: def.popupImageIsSymbolbild,
+      },
+      totalConfirmedTickets: 0,
+      ticketsRemainingForPs5: def.ps5UnlockTickets,
+      ps5Unlocked: false,
+      isVisibleOnStorefront: false,
+      isAcceptingOrdersNow: false,
+      activeDraw: null,
+    };
+  }
+}
+
+/**
+ * Проверка владения номером телефона для гостя без аккаунта:
+ * гость обязан знать номер телефона И номер любого своего заказа (orderNumber).
+ */
+export async function verifyGuestOrderOwnership(
+  rawPhone: string,
+  rawOrderNumber: string
+): Promise<{ ok: boolean; phoneE164?: string }> {
+  const phoneE164 = normalizePromoPhoneE164(rawPhone);
+  const cleanOrderNo = String(rawOrderNumber || '')
+    .trim()
+    .replace(/^#/, '');
+  if (!phoneE164 || !cleanOrderNo) return { ok: false };
+
+  const found = await db
+    .select({ phoneNumber: orders.phoneNumber })
+    .from(orders)
+    .where(sql`lower(${orders.orderNumber}) = lower(${cleanOrderNo})`)
+    .limit(5);
+
+  const matched = found.some((o) => normalizePromoPhoneE164(o.phoneNumber) === phoneE164);
+  if (!matched) return { ok: false };
+  return { ok: true, phoneE164 };
+}
+
+export interface ParticipantCardView {
+  phoneMasked: string;
+  confirmedStickers: number;
+  pendingStickers: number;
+  tickets: number;
+  stickersPerTicket: number;
+  stickersInCurrentCard: number;
+  stickersNeededForNextTicket: number;
+  consolationEligible: boolean;
+  personalCoupons: Array<{
+    code: string;
+    kind: string;
+    discountType: string;
+    discountValue: number;
+    minOrderAmount: number | null;
+    validFrom: string;
+    validTo: string;
+    used: boolean;
+  }>;
+  history?: Array<{
+    id: string;
+    createdAt: string;
+    delta: number;
+    reason: string;
+    status: string;
+    orderNumber: string | null;
+  }>;
+}
+
+/**
+ * Получить карточку участника.
+ *  - includeHistory = false (для гостевой проверки на /aktion-ps5): строго без ФИО, адресов и списка заказов.
+ *  - includeHistory = true (для авторизованного клиента в Mein Konto): добавляет историю начислений.
+ */
+export async function getParticipantCardView(
+  phoneE164: string,
+  options: { includeHistory?: boolean } = {}
+): Promise<ParticipantCardView> {
+  const campaign = await getOrCreatePs5Campaign();
+  const bal = await getParticipantBalance(campaign.id, phoneE164, campaign.stickersPerTicket);
+
+  const bindings = await db
+    .select({
+      code: promoCouponBindings.couponCode,
+      kind: promoCouponBindings.kind,
+      discountType: coupons.discountType,
+      discountValue: coupons.discountValue,
+      minOrderAmount: coupons.minOrderAmount,
+      validFrom: coupons.validFrom,
+      validTo: coupons.validTo,
+      usageCount: coupons.usageCount,
+      usageLimit: coupons.usageLimit,
+      active: coupons.active,
+    })
+    .from(promoCouponBindings)
+    .innerJoin(coupons, eq(coupons.code, promoCouponBindings.couponCode))
+    .where(
+      and(
+        eq(promoCouponBindings.campaignId, campaign.id),
+        eq(promoCouponBindings.phoneE164, phoneE164)
+      )
+    );
+
+  const personalCoupons = bindings
+    .filter((b) => b.active)
+    .map((b) => ({
+      code: b.code,
+      kind: b.kind,
+      discountType: b.discountType,
+      discountValue: b.discountValue,
+      minOrderAmount: b.minOrderAmount,
+      validFrom: new Date(b.validFrom).toISOString(),
+      validTo: new Date(b.validTo).toISOString(),
+      used: b.usageLimit != null ? b.usageCount >= b.usageLimit : false,
+    }));
+
+  let history: ParticipantCardView['history'] = undefined;
+  if (options.includeHistory) {
+    const ledgerRows = await db
+      .select()
+      .from(promoStickerLedger)
+      .where(
+        and(
+          eq(promoStickerLedger.campaignId, campaign.id),
+          eq(promoStickerLedger.phoneE164, phoneE164),
+          ne(promoStickerLedger.status, 'void')
+        )
+      )
+      .orderBy(desc(promoStickerLedger.createdAt))
+      .limit(50);
+
+    history = ledgerRows.map((r) => ({
+      id: r.id,
+      createdAt: new Date(r.createdAt).toISOString(),
+      delta: r.delta,
+      reason: r.reason,
+      status: r.status,
+      orderNumber: r.orderNumber,
+    }));
+  }
+
+  return {
+    phoneMasked: maskPhoneE164(phoneE164),
+    confirmedStickers: bal.confirmedStickers,
+    pendingStickers: bal.pendingStickers,
+    tickets: bal.tickets,
+    stickersPerTicket: campaign.stickersPerTicket,
+    stickersInCurrentCard: bal.stickersInCurrentCard,
+    stickersNeededForNextTicket: bal.stickersNeededForNextTicket,
+    consolationEligible: bal.confirmedStickers >= campaign.consolationMinStickers,
+    personalCoupons,
+    history,
+  };
+}
+
+/** Наклейки по конкретному заказу (для страницы подтверждения и /track). */
+export async function getOrderStickerInfo(orderIdOrNumber: {
+  orderId?: string;
+  orderNumber?: string;
+}): Promise<{ stickers: number; status: 'pending' | 'confirmed' | null } | null> {
+  try {
+    const campaign = await getOrCreatePs5Campaign();
+    const cond = orderIdOrNumber.orderId
+      ? eq(promoStickerLedger.orderId, orderIdOrNumber.orderId)
+      : orderIdOrNumber.orderNumber
+        ? eq(promoStickerLedger.orderNumber, orderIdOrNumber.orderNumber)
+        : null;
+    if (!cond) return null;
+
+    const rows = await db
+      .select()
+      .from(promoStickerLedger)
+      .where(
+        and(
+          eq(promoStickerLedger.campaignId, campaign.id),
+          cond,
+          ne(promoStickerLedger.status, 'void')
+        )
+      );
+
+    if (rows.length === 0) return null;
+    const confirmedSum = rows
+      .filter((r) => r.status === 'confirmed')
+      .reduce((s, r) => s + r.delta, 0);
+    const pendingSum = rows
+      .filter((r) => r.status === 'pending')
+      .reduce((s, r) => s + r.delta, 0);
+
+    if (confirmedSum > 0) return { stickers: confirmedSum, status: 'confirmed' };
+    if (pendingSum > 0) return { stickers: pendingSum, status: 'pending' };
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Проверка телефонной привязки персонального купона акции PS5 (25 € или -10 %).
+ * Если купон НЕ является персональным купоном акции — возвращает { allowed: true }.
+ */
+export async function validatePromoCouponPhoneBinding(
+  couponCode: string,
+  rawOrderPhone?: string | null
+): Promise<{ allowed: boolean; errorDe?: string }> {
+  try {
+    await ensurePs5PromoTables();
+    const cleanCode = String(couponCode || '')
+      .trim()
+      .toUpperCase();
+    if (!cleanCode) return { allowed: true };
+
+    const rows = await db
+      .select()
+      .from(promoCouponBindings)
+      .where(eq(promoCouponBindings.couponCode, cleanCode))
+      .limit(1);
+
+    if (!rows[0]) return { allowed: true };
+
+    // На шаге корзины телефон может быть ещё не введён — окончательная проверка на POST /api/orders
+    if (!rawOrderPhone) return { allowed: true };
+
+    const norm = normalizePromoPhoneE164(rawOrderPhone);
+    if (!norm || norm !== rows[0].phoneE164) {
+      return {
+        allowed: false,
+        errorDe:
+          'Dieser persönliche Aktionsgutschein ist an eine andere Telefonnummer gebunden.',
+      };
+    }
+    return { allowed: true };
+  } catch {
+    return { allowed: true };
+  }
+}
+
+// =====================================================================
+// Админские методы (/admin/ps5-aktion)
+// =====================================================================
+
+export async function updatePs5CampaignSettings(
+  patch: Partial<{
+    title: string;
+    isActive: boolean;
+    showInModal: boolean;
+    startsAt: string | Date;
+    collectEndsAt: string | Date;
+    completionCutoffAt: string | Date;
+    drawAt: string | Date;
+    ps5UnlockTickets: number;
+    prizeTitle: string;
+    fallbackVoucherCount: number;
+    fallbackVoucherAmountEur: number;
+    fallbackValidFrom: string | Date;
+    fallbackValidTo: string | Date;
+    eurPerSticker: number;
+    minOrderEur: number;
+    stickersPerTicket: number;
+    firstOrderBonus: number;
+    consolationMinStickers: number;
+    consolationDiscountPct: number;
+    consolationValidFrom: string | Date;
+    consolationValidTo: string | Date;
+    instagramHandle: string;
+    popupImageUrl: string;
+    popupImageIsSymbolbild: boolean;
+    /** Если true — включает акцию и сдвигает startsAt на текущий момент (если startsAt был в будущем). */
+    launchNow?: boolean;
+  }>
+): Promise<Ps5CampaignConfig> {
+  const current = await getOrCreatePs5Campaign();
+  const updateData: Record<string, unknown> = {
+    updatedAt: new Date(),
+  };
+
+  if (patch.title !== undefined) updateData.title = String(patch.title).trim();
+  if (patch.isActive !== undefined) {
+    const nextActive = Boolean(patch.isActive);
+    updateData.isActive = nextActive;
+    // Если акцию вручную включили раньше даты startsAt — открываем окно приёма заказов сразу с текущего момента
+    if (nextActive && patch.startsAt === undefined) {
+      const now = new Date();
+      if (current.startsAt.getTime() > now.getTime()) {
+        updateData.startsAt = now;
+      }
+    }
+  }
+  if (patch.launchNow) {
+    updateData.isActive = true;
+    const now = new Date();
+    if (current.startsAt.getTime() > now.getTime()) {
+      updateData.startsAt = now;
+    }
+  }
+  if (patch.showInModal !== undefined) updateData.showInModal = Boolean(patch.showInModal);
+  if (patch.startsAt !== undefined) updateData.startsAt = new Date(patch.startsAt);
+  if (patch.collectEndsAt !== undefined) updateData.collectEndsAt = new Date(patch.collectEndsAt);
+  if (patch.completionCutoffAt !== undefined)
+    updateData.completionCutoffAt = new Date(patch.completionCutoffAt);
+  if (patch.drawAt !== undefined) updateData.drawAt = new Date(patch.drawAt);
+  if (patch.ps5UnlockTickets !== undefined)
+    updateData.ps5UnlockTickets = Math.max(1, Math.floor(Number(patch.ps5UnlockTickets) || 15));
+  if (patch.prizeTitle !== undefined) updateData.prizeTitle = String(patch.prizeTitle).trim();
+  if (patch.fallbackVoucherCount !== undefined)
+    updateData.fallbackVoucherCount = Math.max(
+      1,
+      Math.floor(Number(patch.fallbackVoucherCount) || 4)
+    );
+  if (patch.fallbackVoucherAmountEur !== undefined)
+    updateData.fallbackVoucherAmountEur = Math.max(
+      1,
+      Number(patch.fallbackVoucherAmountEur) || 25
+    );
+  if (patch.fallbackValidFrom !== undefined)
+    updateData.fallbackValidFrom = new Date(patch.fallbackValidFrom);
+  if (patch.fallbackValidTo !== undefined)
+    updateData.fallbackValidTo = new Date(patch.fallbackValidTo);
+  if (patch.eurPerSticker !== undefined)
+    updateData.eurPerSticker = Math.max(1, Number(patch.eurPerSticker) || 30);
+  if (patch.minOrderEur !== undefined)
+    updateData.minOrderEur = Math.max(1, Number(patch.minOrderEur) || 30);
+  if (patch.stickersPerTicket !== undefined)
+    updateData.stickersPerTicket = Math.max(
+      1,
+      Math.floor(Number(patch.stickersPerTicket) || 15)
+    );
+  if (patch.firstOrderBonus !== undefined)
+    updateData.firstOrderBonus = Math.max(0, Math.floor(Number(patch.firstOrderBonus) || 0));
+  if (patch.consolationMinStickers !== undefined)
+    updateData.consolationMinStickers = Math.max(
+      1,
+      Math.floor(Number(patch.consolationMinStickers) || 3)
+    );
+  if (patch.consolationDiscountPct !== undefined)
+    updateData.consolationDiscountPct = Math.max(
+      1,
+      Math.min(100, Number(patch.consolationDiscountPct) || 10)
+    );
+  if (patch.consolationValidFrom !== undefined)
+    updateData.consolationValidFrom = new Date(patch.consolationValidFrom);
+  if (patch.consolationValidTo !== undefined)
+    updateData.consolationValidTo = new Date(patch.consolationValidTo);
+  if (patch.instagramHandle !== undefined)
+    updateData.instagramHandle = String(patch.instagramHandle).trim();
+  if (patch.popupImageUrl !== undefined)
+    updateData.popupImageUrl =
+      String(patch.popupImageUrl).trim() || '/images/ps5-aktion-hero.jpg';
+  if (patch.popupImageIsSymbolbild !== undefined)
+    updateData.popupImageIsSymbolbild = Boolean(patch.popupImageIsSymbolbild);
+
+  await db.update(promoCampaigns).set(updateData).where(eq(promoCampaigns.id, current.id));
+  return getOrCreatePs5Campaign();
+}
+
+export interface AdminParticipantSummary {
+  phoneE164: string;
+  phoneMasked: string;
+  customerName: string;
+  confirmedStickers: number;
+  pendingStickers: number;
+  tickets: number;
+  ordersCount: number;
+  eligibleRevenueEur: number;
+  isExcludedStaff: boolean;
+  lastActivityAt: string;
+}
+
+export async function getAdminParticipantsAndStats(): Promise<{
+  campaign: Ps5CampaignConfig;
+  participants: AdminParticipantSummary[];
+  ticketPool: TicketPoolEntry[];
+  draws: PromoDrawRow[];
+  stats: {
+    totalParticipants: number;
+    participantsWithTicket: number;
+    participantsConsolationEligible: number;
+    totalConfirmedStickers: number;
+    totalPendingStickers: number;
+    totalConfirmedTickets: number;
+    ps5UnlockTickets: number;
+    ps5Unlocked: boolean;
+    projectedTicketsAtEnd: number;
+    promoOrdersCount: number;
+    promoEligibleRevenueEur: number;
+    promoAvgCheckEur: number;
+    baselineAvgCheckEur: number;
+    baselineOrdersPerDay: number;
+    promoOrdersPerDay: number;
+  };
+}> {
+  const campaign = await getOrCreatePs5Campaign();
+  const excludedSet = await getExcludedStaffPhoneSet(campaign);
+
+  const ledgerRows = await db
+    .select()
+    .from(promoStickerLedger)
+    .where(
+      and(
+        eq(promoStickerLedger.campaignId, campaign.id),
+        ne(promoStickerLedger.status, 'void')
+      )
+    )
+    .orderBy(desc(promoStickerLedger.createdAt));
+
+  const byPhone = new Map<
+    string,
+    {
+      customerName: string;
+      confirmed: number;
+      pending: number;
+      orderIds: Set<string>;
+      revenueCents: number;
+      lastAt: Date;
+    }
+  >();
+
+  for (const r of ledgerRows) {
+    let entry = byPhone.get(r.phoneE164);
+    if (!entry) {
+      entry = {
+        customerName: r.customerName || '',
+        confirmed: 0,
+        pending: 0,
+        orderIds: new Set<string>(),
+        revenueCents: 0,
+        lastAt: new Date(r.createdAt),
+      };
+      byPhone.set(r.phoneE164, entry);
+    }
+    if (!entry.customerName && r.customerName) {
+      entry.customerName = r.customerName;
+    }
+    if (new Date(r.createdAt) > entry.lastAt) {
+      entry.lastAt = new Date(r.createdAt);
+    }
+    if (r.status === 'confirmed') {
+      entry.confirmed += r.delta;
+      if (r.reason === 'order' && r.orderId) {
+        entry.orderIds.add(r.orderId);
+        entry.revenueCents += Math.round((Number(r.eligibleAmountEur) || 0) * 100);
+      }
+      if (r.reason === 'cancel' && r.orderId) {
+        entry.orderIds.delete(r.orderId);
+      }
+    } else if (r.status === 'pending') {
+      entry.pending += r.delta;
+    }
+  }
+
+  const participants: AdminParticipantSummary[] = [];
+  Array.from(byPhone.entries()).forEach(([phoneE164, v]) => {
+    const confirmedStickers = Math.max(0, v.confirmed);
+    const pendingStickers = Math.max(0, v.pending);
+    const isExcludedStaff = excludedSet.has(phoneE164);
+    const tickets = isExcludedStaff
+      ? 0
+      : computeTicketsCount(confirmedStickers, campaign.stickersPerTicket);
+
+    participants.push({
+      phoneE164,
+      phoneMasked: maskPhoneE164(phoneE164),
+      customerName: v.customerName || '—',
+      confirmedStickers,
+      pendingStickers,
+      tickets,
+      ordersCount: v.orderIds.size,
+      eligibleRevenueEur: Math.round(v.revenueCents) / 100,
+      isExcludedStaff,
+      lastActivityAt: v.lastAt.toISOString(),
+    });
+  });
+
+  participants.sort(
+    (a, b) =>
+      b.tickets - a.tickets ||
+      b.confirmedStickers - a.confirmedStickers ||
+      b.pendingStickers - a.pendingStickers
+  );
+
+  const ticketPool = buildTicketPool(
+    participants.map((p) => ({
+      phoneE164: p.phoneE164,
+      confirmedStickers: p.confirmedStickers,
+      customerName: p.customerName,
+      isExcluded: p.isExcludedStaff,
+    })),
+    campaign.stickersPerTicket
+  );
+
+  const eligibleParticipants = participants.filter((p) => !p.isExcludedStaff);
+  const totalConfirmedStickers = eligibleParticipants.reduce(
+    (s, p) => s + p.confirmedStickers,
+    0
+  );
+  const totalPendingStickers = eligibleParticipants.reduce((s, p) => s + p.pendingStickers, 0);
+  const totalConfirmedTickets = ticketPool.length;
+  const promoOrdersCount = eligibleParticipants.reduce((s, p) => s + p.ordersCount, 0);
+  const promoEligibleRevenueEur =
+    Math.round(eligibleParticipants.reduce((s, p) => s + p.eligibleRevenueEur * 100, 0)) / 100;
+
+  // База сравнения: 21 день до старта акции
+  const baselineStart = new Date(campaign.startsAt.getTime() - 21 * 24 * 3600 * 1000);
+  const [baselineAgg, promoOrdersAgg, draws] = await Promise.all([
+    db
+      .select({
+        cnt: sql<number>`count(*)::int`,
+        avgTotal: sql<number>`coalesce(avg(${orders.total}), 0)`,
+      })
+      .from(orders)
+      .where(
+        and(
+          eq(orders.status, 'completed'),
+          ownRevenueSqlFor(orders.source),
+          sql`${orders.createdAt} >= ${baselineStart.toISOString()} AND ${orders.createdAt} < ${campaign.startsAt.toISOString()}`
+        )
+      ),
+    db
+      .select({
+        cnt: sql<number>`count(*)::int`,
+        avgTotal: sql<number>`coalesce(avg(${orders.total}), 0)`,
+      })
+      .from(orders)
+      .where(
+        and(
+          eq(orders.status, 'completed'),
+          ownRevenueSqlFor(orders.source),
+          sql`${orders.createdAt} >= ${campaign.startsAt.toISOString()} AND ${orders.createdAt} <= ${campaign.collectEndsAt.toISOString()}`
+        )
+      ),
+    db
+      .select()
+      .from(promoDraws)
+      .where(eq(promoDraws.campaignId, campaign.id))
+      .orderBy(desc(promoDraws.executedAt)),
+  ]);
+
+  const nowMs = Date.now();
+  const totalDurationDays = Math.max(
+    1,
+    (campaign.collectEndsAt.getTime() - campaign.startsAt.getTime()) / (24 * 3600 * 1000)
+  );
+  const elapsedDays = Math.max(
+    0.5,
+    Math.min(
+      totalDurationDays,
+      (nowMs - campaign.startsAt.getTime()) / (24 * 3600 * 1000)
+    )
+  );
+  const projectedTicketsAtEnd =
+    nowMs < campaign.startsAt.getTime()
+      ? 0
+      : Math.round((totalConfirmedTickets / elapsedDays) * totalDurationDays);
+
+  const baseCount = Number(baselineAgg[0]?.cnt) || 0;
+  const promoAllCompletedCount = Number(promoOrdersAgg[0]?.cnt) || 0;
+
+  return {
+    campaign,
+    participants,
+    ticketPool,
+    draws,
+    stats: {
+      totalParticipants: eligibleParticipants.length,
+      participantsWithTicket: eligibleParticipants.filter((p) => p.tickets >= 1).length,
+      participantsConsolationEligible: eligibleParticipants.filter(
+        (p) => p.confirmedStickers >= campaign.consolationMinStickers
+      ).length,
+      totalConfirmedStickers,
+      totalPendingStickers,
+      totalConfirmedTickets,
+      ps5UnlockTickets: campaign.ps5UnlockTickets,
+      ps5Unlocked: totalConfirmedTickets >= campaign.ps5UnlockTickets,
+      projectedTicketsAtEnd,
+      promoOrdersCount,
+      promoEligibleRevenueEur,
+      promoAvgCheckEur: Math.round((Number(promoOrdersAgg[0]?.avgTotal) || 0) * 100) / 100,
+      baselineAvgCheckEur: Math.round((Number(baselineAgg[0]?.avgTotal) || 0) * 100) / 100,
+      baselineOrdersPerDay: Math.round((baseCount / 21) * 10) / 10,
+      promoOrdersPerDay:
+        nowMs < campaign.startsAt.getTime()
+          ? 0
+          : Math.round((promoAllCompletedCount / elapsedDays) * 10) / 10,
+    },
+  };
+}
+
+/** Ручная корректировка наклеек (+ / −) с обязательной причиной и автором. */
+export async function adjustParticipantStickers(params: {
+  rawPhone: string;
+  delta: number;
+  note: string;
+  adminAuthor: string;
+  customerName?: string;
+}): Promise<void> {
+  const phoneE164 = normalizePromoPhoneE164(params.rawPhone);
+  if (!phoneE164) throw new Error('Некорректный номер телефона');
+  const delta = Math.trunc(Number(params.delta));
+  if (!Number.isFinite(delta) || delta === 0) {
+    throw new Error('Укажите ненулевое количество наклеек (+N или -N)');
+  }
+  const note = String(params.note || '').trim();
+  if (note.length < 3) {
+    throw new Error('Комментарий обязателен (минимум 3 символа)');
+  }
+
+  const campaign = await getOrCreatePs5Campaign();
+  await db.insert(promoStickerLedger).values({
+    id: genObjectId(),
+    campaignId: campaign.id,
+    phoneE164,
+    delta,
+    reason: 'manual',
+    status: 'confirmed',
+    customerName: params.customerName?.trim() || null,
+    createdBy: params.adminAuthor,
+    note,
+  });
+}
+
+/** Объединение двух номеров одного участника (перенос наклеек с sourcePhone на targetPhone). */
+export async function mergeParticipantPhones(params: {
+  sourcePhone: string;
+  targetPhone: string;
+  adminAuthor: string;
+}): Promise<{ movedRows: number }> {
+  const sourceE164 = normalizePromoPhoneE164(params.sourcePhone);
+  const targetE164 = normalizePromoPhoneE164(params.targetPhone);
+  if (!sourceE164 || !targetE164) throw new Error('Оба номера должны быть валидными');
+  if (sourceE164 === targetE164) throw new Error('Номера совпадают после нормализации');
+
+  const campaign = await getOrCreatePs5Campaign();
+
+  return db.transaction(async (tx) => {
+    // Проверяем, есть ли у target уже first_order_bonus, чтобы не нарушить unique index при переносе
+    const targetBonus = await tx
+      .select({ id: promoStickerLedger.id })
+      .from(promoStickerLedger)
+      .where(
+        and(
+          eq(promoStickerLedger.campaignId, campaign.id),
+          eq(promoStickerLedger.phoneE164, targetE164),
+          eq(promoStickerLedger.reason, 'first_order_bonus'),
+          ne(promoStickerLedger.status, 'void')
+        )
+      )
+      .limit(1);
+
+    if (targetBonus.length > 0) {
+      // Два бонуса за первый заказ одному человеку не положено — void на втором номере
+      await tx
+        .update(promoStickerLedger)
+        .set({
+          status: 'void',
+          note: `Склейка с ${targetE164}: повторный бонус новичка отменён (${params.adminAuthor})`,
+        })
+        .where(
+          and(
+            eq(promoStickerLedger.campaignId, campaign.id),
+            eq(promoStickerLedger.phoneE164, sourceE164),
+            eq(promoStickerLedger.reason, 'first_order_bonus'),
+            ne(promoStickerLedger.status, 'void')
+          )
+        );
+    }
+
+    const updated = await tx
+      .update(promoStickerLedger)
+      .set({
+        phoneE164: targetE164,
+        note: sql`coalesce(${promoStickerLedger.note}, '') || ${` [Объединено с ${sourceE164} · ${params.adminAuthor}]`}`,
+      })
+      .where(
+        and(
+          eq(promoStickerLedger.campaignId, campaign.id),
+          eq(promoStickerLedger.phoneE164, sourceE164)
+        )
+      )
+      .returning({ id: promoStickerLedger.id });
+
+    await tx
+      .update(promoCouponBindings)
+      .set({ phoneE164: targetE164 })
+      .where(
+        and(
+          eq(promoCouponBindings.campaignId, campaign.id),
+          eq(promoCouponBindings.phoneE164, sourceE164)
+        )
+      );
+
+    return { movedRows: updated.length };
+  });
+}
+
+/** Переключить флаг «Сотрудник (исключить из акции)» для телефонного номера. */
+export async function setPhoneStaffExclusion(
+  rawPhone: string,
+  excluded: boolean
+): Promise<string[]> {
+  const phoneE164 = normalizePromoPhoneE164(rawPhone);
+  if (!phoneE164) throw new Error('Некорректный номер телефона');
+  const campaign = await getOrCreatePs5Campaign();
+  const next = new Set(campaign.excludedPhonesE164);
+  if (excluded) next.add(phoneE164);
+  else next.delete(phoneE164);
+
+  const list = Array.from(next).sort();
+  await db
+    .update(promoCampaigns)
+    .set({ excludedPhonesE164: list })
+    .where(eq(promoCampaigns.id, campaign.id));
+  return list;
+}
+
+function generatePromoCouponCode(prefix: string): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let suffix = '';
+  for (let i = 0; i < 6; i++) {
+    suffix += alphabet[crypto.randomInt(0, alphabet.length)];
+  }
+  return `${prefix}-${suffix}`;
+}
+
+/**
+ * Проведение розыгрыша одного главного победителя:
+ *  - поддерживает random.org (ввод выпавшего номера билета 1..N без передачи ПДн наружу)
+ *  - и встроенный криптогенератор crypto.randomInt(1, N + 1);
+ *  - при < 15 билетах автоматически выпускает 4 персональных купона по 25 €.
+ */
+export async function executePromoDraw(params: {
+  adminAuthor: string;
+  randomSource: 'random_org' | 'crypto_rng';
+  winnerTicketNo?: number;
+  randomProofNote?: string;
+  redrawReason?: string;
+  publishNameConsent?: boolean;
+  allowEarlyLocalTest?: boolean;
+}): Promise<PromoDrawRow> {
+  const { campaign, ticketPool, draws } = await getAdminParticipantsAndStats();
+
+  const now = new Date();
+  const isLocalNonProd = process.env.NODE_ENV !== 'production';
+  if (now < campaign.collectEndsAt && !(isLocalNonProd && params.allowEarlyLocalTest)) {
+    throw new Error(
+      `Розыгрыш заблокирован до окончания сбора наклеек (${campaign.collectEndsAt.toLocaleString('de-DE', { timeZone: 'Europe/Berlin' })})`
+    );
+  }
+
+  const totalTickets = ticketPool.length;
+  if (totalTickets === 0) {
+    throw new Error('Нет ни одного подтверждённого билета для розыгрыша');
+  }
+
+  const activeDraw = draws.find((d) => d.status === 'done');
+  const redrawReason = String(params.redrawReason || '').trim();
+  if (activeDraw && !redrawReason) {
+    throw new Error(
+      'Победитель уже выбран. Для повторного выбора укажите обязательную причину перевыбора.'
+    );
+  }
+
+  let chosenTicketNo: number;
+  if (params.randomSource === 'random_org') {
+    const num = Number(params.winnerTicketNo);
+    if (!Number.isInteger(num) || num < 1 || num > totalTickets) {
+      throw new Error(
+        `Для режима random.org введите целое число билета от 1 до ${totalTickets}`
+      );
+    }
+    chosenTicketNo = num;
+  } else {
+    chosenTicketNo = crypto.randomInt(1, totalTickets + 1);
+  }
+
+  const winningEntry = ticketPool.find((t) => t.ticketNo === chosenTicketNo);
+  if (!winningEntry) {
+    throw new Error(`Билет #${chosenTicketNo} не найден в реестре`);
+  }
+
+  const prizeType = resolveDrawPrizeType(totalTickets, campaign.ps5UnlockTickets);
+  const winnerDisplayName = abbreviateWinnerName(winningEntry.customerName);
+
+  return db.transaction(async (tx) => {
+    if (activeDraw) {
+      await tx
+        .update(promoDraws)
+        .set({ status: 'redrawn', redrawReason })
+        .where(eq(promoDraws.id, activeDraw.id));
+
+      // Деактивируем неиспользованные 25-евровые купоны предыдущего невышедшего на связь победителя
+      if (Array.isArray(activeDraw.voucherCodes) && activeDraw.voucherCodes.length > 0) {
+        await tx
+          .update(coupons)
+          .set({ active: false })
+          .where(inArray(coupons.code, activeDraw.voucherCodes));
+      }
+    }
+
+    const voucherCodes: string[] = [];
+    if (prizeType === 'vouchers_4x25') {
+      const count = Math.max(1, campaign.fallbackVoucherCount);
+      const amount = campaign.fallbackVoucherAmountEur;
+      for (let i = 0; i < count; i++) {
+        const code = generatePromoCouponCode(`PS5WIN${amount}`);
+        await tx.insert(coupons).values({
+          id: genObjectId(),
+          code,
+          description: `PS5-Gewinnspiel Hauptgewinn (${i + 1}/${count} × ${amount} €) für ${maskPhoneE164(winningEntry.phoneE164)}`,
+          discountType: 'fixed',
+          discountValue: amount,
+          minOrderAmount: amount,
+          validFrom: campaign.fallbackValidFrom,
+          validTo: campaign.fallbackValidTo,
+          usageLimit: 1,
+          usageCount: 0,
+          active: true,
+        });
+        await tx.insert(promoCouponBindings).values({
+          id: genObjectId(),
+          campaignId: campaign.id,
+          couponCode: code,
+          phoneE164: winningEntry.phoneE164,
+          kind: 'fallback_25',
+        });
+        voucherCodes.push(code);
+      }
+    }
+
+    const inserted = await tx
+      .insert(promoDraws)
+      .values({
+        id: genObjectId(),
+        campaignId: campaign.id,
+        executedAt: now,
+        executedBy: params.adminAuthor,
+        randomSource: params.randomSource,
+        randomProofNote: params.randomProofNote?.trim() || null,
+        totalTickets,
+        ps5ThresholdAtDraw: campaign.ps5UnlockTickets,
+        winnerTicketNo: chosenTicketNo,
+        winnerPhoneE164: winningEntry.phoneE164,
+        winnerDisplayName,
+        publishNameConsent: Boolean(params.publishNameConsent),
+        prizeType,
+        voucherCodes,
+        ticketsSnapshot: ticketPool.map((t) => ({
+          ticketNo: t.ticketNo,
+          phoneMasked: t.phoneMasked,
+          phoneE164: t.phoneE164,
+        })),
+        status: 'done',
+      })
+      .returning();
+
+    return inserted[0]!;
+  });
+}
+
+/** Обновить флаг согласия победителя на публикацию сокращённого имени («Olena N.»). */
+export async function setDrawPublishConsent(
+  drawId: string,
+  publishNameConsent: boolean
+): Promise<void> {
+  await ensurePs5PromoTables();
+  await db
+    .update(promoDraws)
+    .set({ publishNameConsent })
+    .where(eq(promoDraws.id, drawId));
+}
+
+/**
+ * Массовый выпуск утешительных купонов −10 % всем участникам с >= 3 подтверждёнными
+ * наклейками, которые НЕ выиграли главный приз.
+ * Идемпотентно: повторный клик создаёт купоны только тем, кому ещё не выдали.
+ */
+export async function issueConsolationCoupons(params: {
+  sendSmsToOptedIn?: boolean;
+}): Promise<{ createdCount: number; smsSentCount: number; totalEligible: number }> {
+  const { campaign, participants, draws } = await getAdminParticipantsAndStats();
+  const activeDraw = draws.find((d) => d.status === 'done');
+  if (!activeDraw) {
+    throw new Error('Сначала проведите основной розыгрыш главного приза');
+  }
+
+  const eligible = participants.filter(
+    (p) =>
+      !p.isExcludedStaff &&
+      p.confirmedStickers >= campaign.consolationMinStickers &&
+      p.phoneE164 !== activeDraw.winnerPhoneE164
+  );
+
+  const existingBindings = await db
+    .select({ phoneE164: promoCouponBindings.phoneE164, code: promoCouponBindings.couponCode })
+    .from(promoCouponBindings)
+    .where(
+      and(
+        eq(promoCouponBindings.campaignId, campaign.id),
+        eq(promoCouponBindings.kind, 'consolation_10')
+      )
+    );
+  const existingByPhone = new Set(existingBindings.map((b) => b.phoneE164));
+
+  const newlyCreated: Array<{ phoneE164: string; code: string }> = [];
+
+  for (const p of eligible) {
+    if (existingByPhone.has(p.phoneE164)) continue;
+    const code = generatePromoCouponCode('PS5TROST10');
+    await db.transaction(async (tx) => {
+      await tx.insert(coupons).values({
+        id: genObjectId(),
+        code,
+        description: `PS5-Gewinnspiel Trostpreis (${campaign.consolationDiscountPct} %) für ${p.phoneMasked}`,
+        discountType: 'percentage',
+        discountValue: campaign.consolationDiscountPct,
+        validFrom: campaign.consolationValidFrom,
+        validTo: campaign.consolationValidTo,
+        usageLimit: 1,
+        usageCount: 0,
+        active: true,
+      });
+      await tx.insert(promoCouponBindings).values({
+        id: genObjectId(),
+        campaignId: campaign.id,
+        couponCode: code,
+        phoneE164: p.phoneE164,
+        kind: 'consolation_10',
+      });
+    });
+    newlyCreated.push({ phoneE164: p.phoneE164, code });
+  }
+
+  await db
+    .update(promoCampaigns)
+    .set({ consolationIssuedAt: new Date() })
+    .where(eq(promoCampaigns.id, campaign.id));
+
+  let smsSentCount = 0;
+  if (params.sendSmsToOptedIn && newlyCreated.length > 0) {
+    const twilio = getTwilioSmsConfig();
+    if (twilio) {
+      const unsubscribed = await getSmsUnsubscribeSet();
+      const consentedOrders = await db
+        .select({ phoneNumber: orders.phoneNumber })
+        .from(orders)
+        .where(eq(orders.smsMarketingConsent, true));
+      const consentedPhones = new Set<string>();
+      for (const o of consentedOrders) {
+        const norm = normalizePromoPhoneE164(o.phoneNumber);
+        if (norm && !unsubscribed.has(norm)) consentedPhones.add(norm);
+      }
+
+      for (const item of newlyCreated) {
+        if (!consentedPhones.has(item.phoneE164)) continue;
+        const body = composeSmsText(
+          `Dumbos Pizza: Danke fürs Mitmachen! Dein 10%-Trostpreis-Code: ${item.code} (gültig 02.02.-28.02.2027 auf dumbospizza.de)`
+        );
+        const res = await sendSms(twilio, item.phoneE164, body);
+        if (res.ok) {
+          smsSentCount += 1;
+          await db
+            .update(promoCouponBindings)
+            .set({ smsSentAt: new Date() })
+            .where(eq(promoCouponBindings.couponCode, item.code));
+        }
+      }
+    }
+  }
+
+  return {
+    createdCount: newlyCreated.length,
+    smsSentCount,
+    totalEligible: eligible.length,
+  };
+}

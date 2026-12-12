@@ -16,6 +16,7 @@ import { cachedJson } from '../lib/client-cache'
 import { useHalloween } from './halloween/HalloweenProvider'
 import { useWeihnachts } from './weihnachts/WeihnachtsProvider'
 import { FooterSnowdrifts } from './weihnachts/Snowdrifts'
+import { usePs5PromoStatus } from '../lib/ps5-promo/use-ps5-status'
 
 const DEFAULT_STORE_INFO = {
   address: 'Kurhausstraße 11A, 97688 Bad Kissingen',
@@ -31,6 +32,7 @@ const STORE_MAPS_URL = 'https://maps.app.goo.gl/FTASQjHEaMaQn9Lz7'
 export function Footer() {
   const halloween = useHalloween()
   const weihnachts = useWeihnachts()
+  const { status: ps5Status } = usePs5PromoStatus()
   const { language } = useLanguage()
   const [t, setT] = useState<any>(() => (k: string, fallback?: string) => fallback ?? k)
   const cookieLang = getCookie(cookieName) as string | undefined
@@ -187,6 +189,20 @@ export function Footer() {
                   {t('footer.withdrawal', fallback('Widerrufsbelehrung', 'Widerrufsbelehrung'))}
                 </Link>
               </li>
+              {ps5Status?.isVisibleOnStorefront && (
+                <>
+                  <li>
+                    <Link href="/aktion-ps5" className="text-amber-400 hover:text-amber-300 font-medium">
+                      PS5-Gewinnspiel
+                    </Link>
+                  </li>
+                  <li>
+                    <Link href="/teilnahmebedingungen-ps5" className="hover:text-white">
+                      Teilnahmebedingungen PS5
+                    </Link>
+                  </li>
+                </>
+              )}
               {/* Art. 7 Abs. 3 DSGVO: отозвать согласие должно быть так же легко, как дать. */}
               <li>
                 <button

@@ -22,7 +22,8 @@ import {
   Bell,
   Star,
   MessageSquare,
-  GalleryHorizontalEnd
+  GalleryHorizontalEnd,
+  Gamepad2
 } from 'lucide-react';
 
 export default function AdminSidebar() {
@@ -74,6 +75,11 @@ export default function AdminSidebar() {
       name: 'Angebote',
       href: '/admin/promotions',
       icon: Megaphone
+    },
+    {
+      name: 'Акция PS5',
+      href: '/admin/ps5-aktion',
+      icon: Gamepad2
     },
     {
       name: 'Banner (Startseite)',

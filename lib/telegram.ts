@@ -6,6 +6,10 @@ import { Order } from './models/order.model';
 import type { IOrder } from './models/order.model';
 import { sendOrderStatusNotification, sendOrderEtaNotification } from './whatsapp';
 import { earnForCompletedOrder, reverseOrder } from './loyalty/service';
+import {
+  confirmStickersForCompletedOrder,
+  reverseStickersForCancelledOrder,
+} from './ps5-promo/service';
 import { requestKitchenReprint } from './orders/print-queue';
 import { applyOrderDelay, isValidDelayMinutes, ORDER_DELAY_CHOICES } from './orders/delay';
 import {
@@ -1252,9 +1256,15 @@ export async function processTelegramUpdate(update: any): Promise<void> {
         await earnForCompletedOrder(order).catch((e) =>
           console.error('Loyalty earn on Telegram completion:', e)
         );
+        await confirmStickersForCompletedOrder(order).catch((e) =>
+          console.error('PS5 stickers confirm on Telegram completion:', e)
+        );
       } else if (status === 'cancelled') {
         await reverseOrder(order).catch((e) =>
           console.error('Loyalty reverse on Telegram cancel:', e)
+        );
+        await reverseStickersForCancelledOrder(order).catch((e) =>
+          console.error('PS5 stickers reverse on Telegram cancel:', e)
         );
       }
 

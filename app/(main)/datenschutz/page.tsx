@@ -32,9 +32,9 @@ export default function DatenschutzPage() {
           Datenschutzerklärung.
         </p>
         <p className="text-gray-700">
-          Hinweis zur verantwortlichen Stelle Die verantwortliche Stelle für die Datenverarbeitung auf dieser Website ist:
-          Dumbo Slice Pizza / Dumbos Pizza Mykhailo Barkhan Kurhausstr. 11A, 97688 Bad Kissingen E-Mail: info@dumbospizza.de
-          Telefon: 0971 72730
+          Hinweis zur verantwortlichen Stelle: Die verantwortliche Stelle für die Datenverarbeitung auf dieser Website ist:
+          Weisses Haus GmbH (Dumbos Pizza), vertreten durch den Geschäftsführer Mykhailo Barkhan, Kurhausstr. 11-A,
+          97688 Bad Kissingen, E-Mail: info@dumbospizza.de, Telefon: 0971 72730.
         </p>
       </section>
 
@@ -117,10 +117,12 @@ export default function DatenschutzPage() {
         </p>
         <p className="text-gray-700">
           Sie können Ihre Einwilligung jederzeit mit Wirkung für die Zukunft widerrufen, ohne dass
-          hierfür andere als die Übermittlungskosten nach den Basistarifen entstehen. Den Widerruf
-          richten Sie bitte an info@dumbospizza.de. Die Rechtmäßigkeit der bis zum Widerruf erfolgten
-          Verarbeitung bleibt unberührt. Für den Versand nutzen wir den Dienstleister Brevo
-          (Sendinblue GmbH) als Auftragsverarbeiter.
+          hierfür andere als die Übermittlungskosten nach den Basistarifen entstehen (z. B. über
+          dumbospizza.de/sms-abmelden oder per E-Mail an info@dumbospizza.de). Die Rechtmäßigkeit
+          der bis zum Widerruf erfolgten Verarbeitung bleibt unberührt. Für den technischen
+          SMS-Versand nutzen wir Twilio (Twilio Ireland Limited / Twilio Inc. unter
+          EU-Standardvertragsklauseln) bzw. Brevo (Sendinblue GmbH) als Auftragsverarbeiter gemäß
+          Art. 28 DSGVO.
         </p>
       </section>
 

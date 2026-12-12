@@ -17,7 +17,8 @@ import type { PromotionCalculationResult } from '../../../lib/promotions/types'
 import LoyaltyRedeem from '../../../components/checkout/LoyaltyRedeem'
 import MinOrderTopUpModal from '../../../components/checkout/MinOrderTopUpModal'
 import CountingAmount from '../../../components/CountingAmount'
-import { getBogoPickerMerchandise, getVisibleBogoSecondItems } from '../../../lib/promotions/discount-total'
+import { CartStickerBanner } from '../../../components/ps5-promo/CartStickerBanner'
+import { getAppliedPromotionDiscount, getBogoPickerMerchandise, getVisibleBogoSecondItems } from '../../../lib/promotions/discount-total'
 import { useLanguage } from '../../../lib/contexts/LanguageContext'
 import { loadTranslation } from '../../../lib/i18n'
 import { evaluateOrderHours } from '../../../lib/opening-schedule'
@@ -2249,6 +2250,15 @@ export default function CheckoutPage() {
             <div className="flex justify-between font-bold">
               <span>{t('cart.total', 'Gesamt')}</span>
               <NoTranslate><CountingAmount value={displayTotal} /></NoTranslate>
+            </div>
+
+            <div className="mt-4">
+              <CartStickerBanner
+                merchandiseSubtotal={merchandiseSubtotal}
+                couponDiscount={state.couponDiscount}
+                promotionDiscount={getAppliedPromotionDiscount(state.promotionCalculation)}
+                loyaltyPointsDiscount={state.loyaltyPointsDiscount}
+              />
             </div>
           </div>
         </div>

@@ -6,6 +6,7 @@ import { FeaturedProducts } from '../../components/featured-products'
 import { CategoryProducts } from '../../components/category-products'
 import { Hero } from '../../components/hero'
 import { HomeBannerSlider } from '../../components/home-banner-slider'
+import { Ps5HomeBanner } from '../../components/ps5-promo/Ps5HomeBanner'
 import { CategoryHoursBadge } from '../../components/CategoryHoursBadge'
 import { ProductCard } from '../../components/product-card'
 import { useDeliveryFacts } from '../../lib/delivery/use-delivery-facts'
@@ -185,6 +186,7 @@ export default function Home() {
       />
       <Hero />
       <HomeBannerSlider />
+      <Ps5HomeBanner />
 
       {/* Categories Section — как на скрине: слева Kategorien, справа Valentinstag Specials */}
       <section id="menu" className="py-12 bg-white">

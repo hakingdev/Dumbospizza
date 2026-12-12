@@ -951,6 +951,158 @@ export const orderCards = pgTable(
   })
 );
 
+// =====================================================================
+// PS5 Sticker Gewinnspiel (promo_campaigns, promo_sticker_ledger, promo_draws, promo_coupon_bindings)
+// =====================================================================
+export const promoCampaigns = pgTable(
+  'promo_campaigns',
+  {
+    id: id(),
+    slug: text('slug').notNull(),
+    title: text('title').notNull(),
+    isActive: boolean('is_active').notNull().default(false),
+    showInModal: boolean('show_in_modal').notNull().default(true),
+    startsAt: timestamp('starts_at', { withTimezone: true, mode: 'date' }).notNull(),
+    collectEndsAt: timestamp('collect_ends_at', { withTimezone: true, mode: 'date' }).notNull(),
+    completionCutoffAt: timestamp('completion_cutoff_at', {
+      withTimezone: true,
+      mode: 'date',
+    }).notNull(),
+    drawAt: timestamp('draw_at', { withTimezone: true, mode: 'date' }).notNull(),
+    ps5UnlockTickets: integer('ps5_unlock_tickets').notNull().default(15),
+    prizeTitle: text('prize_title')
+      .notNull()
+      .default('Sony PlayStation 5 Digital Edition (Slim)'),
+    fallbackVoucherCount: integer('fallback_voucher_count').notNull().default(4),
+    fallbackVoucherAmountEur: doublePrecision('fallback_voucher_amount_eur').notNull().default(25),
+    fallbackValidFrom: timestamp('fallback_valid_from', {
+      withTimezone: true,
+      mode: 'date',
+    }).notNull(),
+    fallbackValidTo: timestamp('fallback_valid_to', {
+      withTimezone: true,
+      mode: 'date',
+    }).notNull(),
+    eurPerSticker: doublePrecision('eur_per_sticker').notNull().default(30),
+    minOrderEur: doublePrecision('min_order_eur').notNull().default(30),
+    stickersPerTicket: integer('stickers_per_ticket').notNull().default(15),
+    firstOrderBonus: integer('first_order_bonus').notNull().default(1),
+    consolationMinStickers: integer('consolation_min_stickers').notNull().default(3),
+    consolationDiscountPct: doublePrecision('consolation_discount_pct').notNull().default(10),
+    consolationValidFrom: timestamp('consolation_valid_from', {
+      withTimezone: true,
+      mode: 'date',
+    }).notNull(),
+    consolationValidTo: timestamp('consolation_valid_to', {
+      withTimezone: true,
+      mode: 'date',
+    }).notNull(),
+    instagramHandle: text('instagram_handle').notNull().default(''),
+    popupImageUrl: text('popup_image_url')
+      .notNull()
+      .default('/images/ps5-aktion-hero.jpg'),
+    popupImageIsSymbolbild: boolean('popup_image_is_symbolbild').notNull().default(true),
+    excludedPhonesE164: jsonb('excluded_phones_e164').$type<string[]>().notNull().default([]),
+    consolationIssuedAt: timestamp('consolation_issued_at', { withTimezone: true, mode: 'date' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => ({
+    slugUq: uniqueIndex('promo_campaigns_slug_uq').on(t.slug),
+  })
+);
+
+export const promoStickerLedger = pgTable(
+  'promo_sticker_ledger',
+  {
+    id: id(),
+    campaignId: text('campaign_id').notNull(),
+    phoneE164: text('phone_e164').notNull(),
+    orderId: text('order_id'),
+    orderNumber: text('order_number'),
+    customerName: text('customer_name'),
+    delta: integer('delta').notNull(),
+    // 'order' | 'first_order_bonus' | 'cancel' | 'manual' | 'merge'
+    reason: text('reason').notNull(),
+    // 'pending' | 'confirmed' | 'void'
+    status: text('status').notNull().default('pending'),
+    eligibleAmountEur: doublePrecision('eligible_amount_eur'),
+    createdBy: text('created_by'),
+    note: text('note'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => ({
+    orderReasonUq: uniqueIndex('promo_ledger_order_reason_uq')
+      .on(t.campaignId, t.orderId, t.reason)
+      .where(
+        sql`${t.orderId} IS NOT NULL AND ${t.reason} IN ('order', 'first_order_bonus', 'cancel')`
+      ),
+    firstBonusPhoneUq: uniqueIndex('promo_ledger_first_bonus_phone_uq')
+      .on(t.campaignId, t.phoneE164)
+      .where(sql`${t.reason} = 'first_order_bonus' AND ${t.status} <> 'void'`),
+    campaignPhoneIdx: index('promo_ledger_campaign_phone_idx').on(
+      t.campaignId,
+      t.phoneE164,
+      t.status
+    ),
+    campaignOrderIdx: index('promo_ledger_campaign_order_idx').on(t.campaignId, t.orderId),
+  })
+);
+
+export const promoDraws = pgTable(
+  'promo_draws',
+  {
+    id: id(),
+    campaignId: text('campaign_id').notNull(),
+    executedAt: timestamp('executed_at', { withTimezone: true, mode: 'date' })
+      .defaultNow()
+      .notNull(),
+    executedBy: text('executed_by').notNull(),
+    // 'random_org' | 'crypto_rng'
+    randomSource: text('random_source').notNull(),
+    randomProofNote: text('random_proof_note'),
+    totalTickets: integer('total_tickets').notNull(),
+    ps5ThresholdAtDraw: integer('ps5_threshold_at_draw').notNull(),
+    winnerTicketNo: integer('winner_ticket_no').notNull(),
+    winnerPhoneE164: text('winner_phone_e164').notNull(),
+    winnerDisplayName: text('winner_display_name'),
+    publishNameConsent: boolean('publish_name_consent').notNull().default(false),
+    // 'ps5' | 'vouchers_4x25'
+    prizeType: text('prize_type').notNull(),
+    voucherCodes: jsonb('voucher_codes').$type<string[]>().notNull().default([]),
+    ticketsSnapshot: jsonb('tickets_snapshot')
+      .$type<{ ticketNo: number; phoneMasked: string; phoneE164: string }[]>()
+      .notNull()
+      .default([]),
+    // 'done' | 'redrawn'
+    status: text('status').notNull().default('done'),
+    redrawReason: text('redraw_reason'),
+    createdAt: createdAt(),
+  },
+  (t) => ({
+    campaignIdx: index('promo_draws_campaign_idx').on(t.campaignId, t.executedAt),
+  })
+);
+
+export const promoCouponBindings = pgTable(
+  'promo_coupon_bindings',
+  {
+    id: id(),
+    campaignId: text('campaign_id').notNull(),
+    couponCode: text('coupon_code').notNull(),
+    phoneE164: text('phone_e164').notNull(),
+    // 'fallback_25' | 'consolation_10'
+    kind: text('kind').notNull(),
+    smsSentAt: timestamp('sms_sent_at', { withTimezone: true, mode: 'date' }),
+    createdAt: createdAt(),
+  },
+  (t) => ({
+    codeUq: uniqueIndex('promo_coupon_bindings_code_uq').on(t.couponCode),
+    phoneIdx: index('promo_coupon_bindings_phone_idx').on(t.campaignId, t.phoneE164),
+  })
+);
+
 // ---- выводимые типы (select/insert) ----
 export type Category = typeof categories.$inferSelect;
 export type Product = typeof products.$inferSelect;
@@ -978,3 +1130,7 @@ export type PaymentEvent = typeof paymentEvents.$inferSelect;
 export type Refund = typeof refunds.$inferSelect;
 export type HomepageBanner = typeof homepageBanners.$inferSelect;
 export type OrderCard = typeof orderCards.$inferSelect;
+export type PromoCampaign = typeof promoCampaigns.$inferSelect;
+export type PromoStickerLedgerRow = typeof promoStickerLedger.$inferSelect;
+export type PromoDrawRow = typeof promoDraws.$inferSelect;
+export type PromoCouponBindingRow = typeof promoCouponBindings.$inferSelect;
