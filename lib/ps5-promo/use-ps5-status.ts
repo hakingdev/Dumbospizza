@@ -8,6 +8,7 @@ import type {
 
 export interface Ps5StatusPayload extends PublicCampaignProgress {
   success: boolean;
+  isAuthenticated?: boolean;
   myCard?: ParticipantCardView | null;
 }
 

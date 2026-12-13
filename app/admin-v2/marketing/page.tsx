@@ -452,7 +452,7 @@ export default function MarketingPage() {
                   <p className="m-0 mt-1 text-sm leading-5 text-gray-600">
                     1 стикер за каждые {ps5Campaign?.eurPerSticker ?? 30} € ·{' '}
                     {ps5Campaign?.stickersPerTicket ?? 15} стикеров = 1 билет · порог PS5:{' '}
-                    {ps5Campaign?.ps5UnlockTickets ?? 15} билетов
+                    {ps5Campaign?.ps5UnlockTickets ?? 15} билетов · только зарег. юзеры сайта
                   </p>
                 </div>
               </div>
@@ -483,9 +483,9 @@ export default function MarketingPage() {
                   </div>
                 </div>
                 <div>
-                  <div className="text-xs font-bold uppercase text-gray-500">Участников</div>
+                  <div className="text-xs font-bold uppercase text-gray-500">Купили по условиям</div>
                   <div className="text-xl font-extrabold text-gray-900 tabular-nums">
-                    {ps5Stats.totalParticipants}
+                    {ps5Stats.totalParticipants} из {ps5Stats.totalRegisteredUsers ?? 0}
                   </div>
                 </div>
                 <div>
@@ -537,6 +537,12 @@ export default function MarketingPage() {
                 className={`${btnSoft} inline-flex h-10 items-center px-3.5 text-sm no-underline`}
               >
                 Предпросмотр попапа
+              </a>
+              <a
+                href="/admin-v2/customers"
+                className={`${btnSoft} inline-flex h-10 items-center px-3.5 text-sm no-underline`}
+              >
+                Клиенты ({ps5Stats?.totalRegisteredUsers ?? 0})
               </a>
               <a
                 href="/admin-v2/ps5-aktion"

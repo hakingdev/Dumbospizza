@@ -98,6 +98,9 @@ function isPfandLabel(label: unknown): boolean {
 
 export interface OrderLikeForStickers {
   source?: string | null;
+  /** Для участия требуется зарегистрированный аккаунт на dumbospizza.de. Если явно false — 0 стикеров. */
+  isRegisteredUser?: boolean | null;
+  user?: string | { id?: string } | null;
   subtotal?: number | null;
   deliveryFee?: number | null;
   tip?: number | null;
@@ -128,6 +131,7 @@ export interface OrderLikeForStickers {
 export function computeEligibleOrderAmountEur(order: OrderLikeForStickers): number {
   if (isLieferandoOrder(order)) return 0;
   if (order.source && order.source !== 'website') return 0;
+  if (order.isRegisteredUser === false) return 0;
 
   let surchargeCents = 0;
   let pfandCents = toCents(Number(order.pfand) || 0);

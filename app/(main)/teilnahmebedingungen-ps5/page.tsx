@@ -87,23 +87,34 @@ export default function TeilnahmebedingungenPs5Page() {
             <h2 className="text-lg font-bold text-gray-900">3. Teilnahmeberechtigung</h2>
             <p className="mt-2">
               Teilnahmeberechtigt sind ausschließlich natürliche Personen, die zum Zeitpunkt der
-              Teilnahme das <strong>18. Lebensjahr vollendet</strong> haben und ihren Wohnsitz in
-              Deutschland haben. Von der Teilnahme ausgeschlossen sind gesetzliche Vertreter und
-              Mitarbeiter der {SELLER.legalName} sowie deren im selben Haushalt lebende Angehörige,
-              ebenso wie Personen, die sich unerlaubter Hilfsmittel bedienen oder Manipulationen
-              vornehmen.
+              Teilnahme das <strong>18. Lebensjahr vollendet</strong> haben, ihren Wohnsitz in
+              Deutschland haben und über ein{' '}
+              <strong>
+                registriertes Kundenkonto („Mein Konto“) auf der offiziellen Website dumbospizza.de
+              </strong>{' '}
+              verfügen. Die Erstellung eines Kundenkontos auf <code>dumbospizza.de</code> ist
+              kostenlos und nicht an eine Werbe-Einwilligung gekoppelt. Von der Teilnahme
+              ausgeschlossen sind gesetzliche Vertreter und Mitarbeiter der {SELLER.legalName} sowie
+              deren im selben Haushalt lebende Angehörige, ebenso wie Personen, die sich
+              unerlaubter Hilfsmittel bedienen oder Manipulationen vornehmen.
             </p>
           </section>
 
           <section>
             <h2 className="text-lg font-bold text-gray-900">
-              4. Teilnahme und Vergabe von Stickern
+              4. Teilnahme und Vergabe von Stickern (nur für registrierte Nutzer)
             </h2>
             <ol className="mt-2 list-decimal space-y-2 pl-5">
               <li>
-                Die Teilnahme erfolgt automatisch über die bei der Bestellung angegebene
-                Telefonnummer (normalisiert im internationalen Rufnummernformat E.164); ein
-                registriertes Kundenkonto ist nicht erforderlich.
+                <strong>Pflicht zum registrierten Kundenkonto:</strong> Die Teilnahme erfolgt
+                ausschließlich über ein vor Aufgabe der Bestellung registriertes Kundenkonto („Mein
+                Konto“) auf <strong>dumbospizza.de</strong>.{' '}
+                <strong>
+                  Gastbestellungen ohne registriertes Kundenkonto nehmen nicht am Gewinnspiel teil
+                  und erhalten keine Sticker
+                </strong>{' '}
+                (auch keine nachträgliche Gutschrift bei einer erst nach der Bestellung erfolgenden
+                Registrierung).
               </li>
               <li>
                 <strong>Ausschließlich über die Website dumbospizza.de (kein Lieferando):</strong>{' '}
@@ -279,11 +290,11 @@ export default function TeilnahmebedingungenPs5Page() {
               <strong>02.02.2027 bis einschließlich 28.02.2027</strong>, einmalig ab dem
               regulären Mindestbestellwert, gebunden an die Teilnehmer-Telefonnummer, nicht mit
               anderen Rabattcodes kombinierbar, keine Barauszahlung). Der persönliche Gutscheincode
-              ist ab dem 02.02.2027 durch Abfrage des eigenen Sticker-Stands auf{' '}
+              ist ab dem 02.02.2027 im eigenen Kundenkonto („Mein Konto“) sowie nach Anmeldung auf{' '}
               <Link href="/aktion-ps5" className="text-primary-600 underline">
                 dumbospizza.de/aktion-ps5
               </Link>{' '}
-              sowie im Kundenkonto („Mein Konto“) abrufbar. Teilnehmern mit ausdrücklicher
+              abrufbar. Teilnehmern mit ausdrücklicher
               Einwilligung in den Erhalt von Werbe-SMS wird der Code zusätzlich per SMS zugesandt.
             </p>
           </section>

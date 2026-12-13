@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Gift, HelpCircle, Search, ShieldCheck, Sparkles, Ticket } from 'lucide-react';
+import { ShieldCheck, Sparkles, Ticket, UserCheck, UserPlus } from 'lucide-react';
 import { SafeImage } from '../../../components/SafeImage';
 import { Ps5ProgressBar } from '../../../components/ps5-promo/Ps5ProgressBar';
 import { Ps5StickerCard } from '../../../components/ps5-promo/Ps5StickerCard';
@@ -13,14 +13,9 @@ import type {
 
 export default function AktionPs5Page() {
   const [progress, setProgress] = useState<PublicCampaignProgress | null>(null);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [myCard, setMyCard] = useState<ParticipantCardView | null>(null);
-  const [guestCard, setGuestCard] = useState<ParticipantCardView | null>(null);
   const [loading, setLoading] = useState(true);
-
-  const [phone, setPhone] = useState('');
-  const [orderNumber, setOrderNumber] = useState('');
-  const [lookupLoading, setLookupLoading] = useState(false);
-  const [lookupError, setLookupError] = useState<string | null>(null);
 
   useEffect(() => {
     fetch('/api/ps5-promo/status')
@@ -28,6 +23,7 @@ export default function AktionPs5Page() {
       .then((data) => {
         if (data?.success) {
           setProgress(data);
+          setIsAuthenticated(Boolean(data.isAuthenticated));
           if (data.myCard) setMyCard(data.myCard);
         }
       })
@@ -35,34 +31,9 @@ export default function AktionPs5Page() {
       .finally(() => setLoading(false));
   }, []);
 
-  const handleGuestLookup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLookupError(null);
-    setLookupLoading(true);
-    try {
-      const res = await fetch('/api/ps5-promo/status', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone, orderNumber }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data?.success) {
-        setLookupError(data?.error || 'Kombination nicht gefunden.');
-        setGuestCard(null);
-      } else {
-        setGuestCard(data.card);
-      }
-    } catch {
-      setLookupError('Verbindungsfehler. Bitte versuche es erneut.');
-    } finally {
-      setLookupLoading(false);
-    }
-  };
-
   const campaign = progress?.campaign;
-  const displayedCard = guestCard || myCard;
 
-  if (!loading && progress && !progress.isVisibleOnStorefront && !displayedCard) {
+  if (!loading && progress && !progress.isVisibleOnStorefront && !myCard) {
     return (
       <div className="container mx-auto max-w-2xl px-4 py-16 text-center">
         <div className="rounded-2xl border border-gray-200 bg-white p-8 shadow-sm">
@@ -99,7 +70,7 @@ export default function AktionPs5Page() {
                   14.12.2026 – 31.01.2027
                 </span>
                 <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-slate-200">
-                  Nur auf dumbospizza.de (kein Lieferando) · Ab 18 J.
+                  Nur für registrierte Kunden auf dumbospizza.de · Ab 18 J.
                 </span>
               </div>
 
@@ -108,13 +79,14 @@ export default function AktionPs5Page() {
               </h1>
 
               <p className="text-sm leading-relaxed text-slate-200 sm:text-base">
-                Bestelle direkt über unsere Website <strong>dumbospizza.de</strong> (Lieferung &amp;
-                Selbstabholung): Für jede vollen{' '}
+                Exklusiv für <strong>registrierte Nutzer („Mein Konto“)</strong> bei
+                Direktbestellung über unsere Website <strong>dumbospizza.de</strong> (Lieferung
+                &amp; Selbstabholung): Für jede vollen{' '}
                 <strong>{campaign?.eurPerSticker ?? 30} € Netto-Warenwert</strong> bekommst du{' '}
                 <strong>1 Sticker</strong>.{' '}
                 <strong>{campaign?.stickersPerTicket ?? 15} Sticker = 1 Gewinnlos</strong>!{' '}
-                <span className="text-rose-300 font-semibold">
-                  Hinweis: Käufe über Lieferando oder andere Lieferportale werden nicht
+                <span className="font-semibold text-rose-300">
+                  Hinweis: Gastbestellungen ohne Konto sowie Käufe über Lieferando werden nicht
                   berücksichtigt.
                 </span>
               </p>
@@ -123,8 +95,10 @@ export default function AktionPs5Page() {
                 <strong>*Transparente Community-Regel:</strong> Erreichen alle Teilnehmer zusammen
                 bis zur Ziehung mindestens{' '}
                 <strong>{campaign?.ps5UnlockTickets ?? 15} bestätigte Lose</strong>, verlosen wir{' '}
-                <strong>1 × {campaign?.prizeTitle ?? 'Sony PlayStation 5 Digital Edition (Slim)'}</strong>.
-                Werden weniger als {campaign?.ps5UnlockTickets ?? 15} Lose erreicht, verlosen wir
+                <strong>
+                  1 × {campaign?.prizeTitle ?? 'Sony PlayStation 5 Digital Edition (Slim)'}
+                </strong>
+                . Werden weniger als {campaign?.ps5UnlockTickets ?? 15} Lose erreicht, verlosen wir
                 stattdessen ein{' '}
                 <strong>
                   100-€-Gutscheinpaket ({campaign?.fallbackVoucherCount ?? 4} ×{' '}
@@ -134,12 +108,22 @@ export default function AktionPs5Page() {
               </div>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
-                <Link
-                  href="/menu"
-                  className="inline-flex items-center justify-center rounded-xl bg-orange-500 px-6 py-3 text-sm font-extrabold text-white shadow-lg transition hover:bg-orange-600"
-                >
-                  Jetzt bestellen &amp; Sticker sammeln
-                </Link>
+                {isAuthenticated ? (
+                  <Link
+                    href="/menu"
+                    className="inline-flex items-center justify-center rounded-xl bg-orange-500 px-6 py-3 text-sm font-extrabold text-white shadow-lg transition hover:bg-orange-600"
+                  >
+                    Jetzt bestellen &amp; Sticker sammeln
+                  </Link>
+                ) : (
+                  <Link
+                    href="/account"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-orange-500 px-6 py-3 text-sm font-extrabold text-white shadow-lg transition hover:bg-orange-600"
+                  >
+                    <UserPlus className="h-4 w-4" />
+                    Kundenkonto erstellen / Anmelden
+                  </Link>
+                )}
                 <Link
                   href="/teilnahmebedingungen-ps5"
                   className="text-xs font-semibold text-slate-300 underline hover:text-white"
@@ -173,7 +157,6 @@ export default function AktionPs5Page() {
       </section>
 
       <div className="container mx-auto max-w-5xl space-y-10 px-4 pt-8">
-        {/* Результат розыгрыша, если уже проведён */}
         {progress?.activeDraw && (
           <div className="rounded-2xl border-2 border-emerald-400 bg-emerald-50 p-6 shadow-sm">
             <span className="inline-block rounded-full bg-emerald-600 px-3 py-1 text-xs font-extrabold uppercase text-white">
@@ -184,13 +167,15 @@ export default function AktionPs5Page() {
               Gewinner-Los: {progress.activeDraw.winnerPublicLabel}
             </h2>
             <p className="mt-1 text-sm text-emerald-900">
-              Verlost unter insgesamt {progress.activeDraw.totalTickets} gültigen Losen · Hauptpreis:{' '}
+              Verlost unter insgesamt {progress.activeDraw.totalTickets} gültigen Losen ·
+              Hauptpreis:{' '}
               <strong>
                 {progress.activeDraw.prizeType === 'ps5'
                   ? campaign?.prizeTitle || 'Sony PlayStation 5 Digital Edition'
                   : '4 × 25 € Dumbos-Pizza-Gutscheinpaket (100 €)'}
               </strong>
-              . Prüfe unten deine Sammelkarte auf persönliche Gewinn- oder 10-%-Trostpreis-Codes!
+              . Melde dich in deinem Konto an, um deine persönlichen Gewinn- oder
+              10-%-Trostpreis-Codes zu sehen!
             </p>
           </div>
         )}
@@ -204,91 +189,60 @@ export default function AktionPs5Page() {
           />
         </section>
 
-        {/* Карточка участника + форма проверки */}
-        <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div className="lg:col-span-7">
-            {displayedCard ? (
-              <Ps5StickerCard card={displayedCard} />
-            ) : (
-              <div className="flex h-full flex-col justify-center rounded-2xl border-2 border-dashed border-amber-300 bg-white p-6 text-center sm:p-8">
-                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-100 text-orange-600">
-                  <Ticket className="h-7 w-7" />
-                </div>
-                <h2 className="mt-4 text-xl font-extrabold text-gray-900">
-                  Deine digitale {campaign?.stickersPerTicket ?? 15}er-Sammelkarte
-                </h2>
-                <p className="mt-2 text-sm text-gray-600">
-                  {loading
-                    ? 'Lade deinen aktuellen Sticker-Stand…'
-                    : 'Gib rechts deine Telefonnummer und eine beliebige eigene Bestellnummer ein (oder melde dich in „Mein Konto“ an), um deine Sticker, Lose und Gutscheincodes zu sehen.'}
-                </p>
-              </div>
-            )}
-          </div>
-
-          <div className="lg:col-span-5">
-            <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-              <div className="flex items-center gap-2 text-gray-900">
-                <Search className="h-5 w-5 text-orange-600" />
-                <h2 className="text-lg font-extrabold">Sticker-Stand abfragen</h2>
-              </div>
-              <p className="mt-1 text-xs leading-relaxed text-gray-500">
-                Zum Schutz deiner Privatsphäre fragen wir neben der Telefonnummer eine beliebige
-                eigene Bestellnummer ab. Es werden keine Namen oder Adressen angezeigt.
-              </p>
-
-              <form onSubmit={handleGuestLookup} className="mt-4 space-y-3">
-                <div>
-                  <label
-                    htmlFor="ps5-phone"
-                    className="block text-xs font-bold uppercase tracking-wide text-gray-700"
-                  >
-                    Telefonnummer aus deiner Bestellung
-                  </label>
-                  <input
-                    id="ps5-phone"
-                    type="tel"
-                    required
-                    placeholder="z. B. 0151 23456789"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-200"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="ps5-order"
-                    className="block text-xs font-bold uppercase tracking-wide text-gray-700"
-                  >
-                    Beliebige eigene Bestellnummer
-                  </label>
-                  <input
-                    id="ps5-order"
-                    type="text"
-                    required
-                    placeholder="z. B. DP-20261214-001"
-                    value={orderNumber}
-                    onChange={(e) => setOrderNumber(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-200"
-                  />
-                </div>
-
-                {lookupError && (
-                  <p className="rounded-lg bg-red-50 p-2.5 text-xs font-medium text-red-700">
-                    {lookupError}
+        {/* Карточка зарегистрированного участника ИЛИ призыв зарегистрироваться / войти */}
+        <section>
+          {isAuthenticated && myCard ? (
+            <Ps5StickerCard card={myCard} />
+          ) : (
+            <div className="rounded-2xl border-2 border-indigo-200 bg-white p-6 shadow-sm sm:p-8">
+              <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-12">
+                <div className="md:col-span-8 space-y-3">
+                  <div className="inline-flex items-center gap-2 rounded-full bg-indigo-50 px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-indigo-800">
+                    <UserCheck className="h-4 w-4" />
+                    Teilnahme nur mit Kundenkonto („Mein Konto“)
+                  </div>
+                  <h2 className="text-2xl font-extrabold text-gray-900">
+                    {loading
+                      ? 'Lade deinen Konto-Status…'
+                      : 'Melde dich an oder registriere dich kostenlos, um mitzusammeln!'}
+                  </h2>
+                  <p className="text-sm leading-relaxed text-gray-600">
+                    Damit deine Sticker, Gewinnlose und persönlichen Gutscheincodes eindeutig und
+                    sicher gespeichert werden, können <strong>nur registrierte Nutzer</strong> auf{' '}
+                    <code>dumbospizza.de</code> am PS5-Gewinnspiel teilnehmen. Gastbestellungen ohne
+                    Konto sowie Lieferando-Käufe erhalten keine Sticker.
                   </p>
-                )}
+                  <ul className="grid grid-cols-1 gap-2 pt-1 text-xs font-semibold text-gray-700 sm:grid-cols-3">
+                    <li className="rounded-lg bg-gray-50 px-3 py-2 ring-1 ring-gray-200">
+                      ✓ Digitale {campaign?.stickersPerTicket ?? 15}er-Sammelkarte im Konto
+                    </li>
+                    <li className="rounded-lg bg-gray-50 px-3 py-2 ring-1 ring-gray-200">
+                      ✓ Gleichzeitig Treuepunkte sammeln
+                    </li>
+                    <li className="rounded-lg bg-gray-50 px-3 py-2 ring-1 ring-gray-200">
+                      ✓ 100 % kostenlos (auch via Google / Apple)
+                    </li>
+                  </ul>
+                </div>
 
-                <button
-                  type="submit"
-                  disabled={lookupLoading}
-                  className="w-full rounded-xl bg-gray-900 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-gray-800 disabled:opacity-50"
-                >
-                  {lookupLoading ? 'Wird geprüft…' : 'Meine Sammelkarte anzeigen'}
-                </button>
-              </form>
+                <div className="md:col-span-4 flex flex-col gap-3">
+                  <Link
+                    href="/account"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3.5 text-center text-sm font-extrabold text-white shadow-md transition hover:bg-indigo-700"
+                  >
+                    <UserPlus className="h-4 w-4" />
+                    Jetzt anmelden / Konto erstellen
+                  </Link>
+                  <Link
+                    href="/menu"
+                    className="inline-flex items-center justify-center rounded-xl border border-gray-300 bg-white px-5 py-2.5 text-center text-xs font-bold text-gray-700 hover:bg-gray-50"
+                  >
+                    Speisekarte ansehen
+                  </Link>
+                </div>
+              </div>
             </div>
-          </div>
+          )}
         </section>
 
         {/* So funktioniert's (4 шага) */}
@@ -300,12 +254,12 @@ export default function AktionPs5Page() {
                 1
               </span>
               <h3 className="mt-3 font-bold text-gray-900">
-                Auf dumbospizza.de bestellen (ab 30 €)
+                Mit Kundenkonto auf dumbospizza.de bestellen
               </h3>
               <p className="mt-1 text-xs leading-relaxed text-gray-600">
-                Nur für Website-Bestellungen auf <strong>dumbospizza.de</strong> (Lieferung &amp;
-                Abholung; <strong>keine Lieferando-Bestellungen</strong>): Pro vollen 30,00 €
-                Netto-Warenwert gibt’s 1 Sticker. Neukunden erhalten +1 Bonus-Sticker ab 30 €!
+                Melde dich in <strong>„Mein Konto“</strong> an und bestelle auf{' '}
+                <strong>dumbospizza.de</strong> (keine Gast- oder Lieferando-Bestellungen): Pro
+                vollen 30,00 € Netto-Warenwert gibt’s 1 Sticker (+1 Neukunden-Bonus ab 30 €)!
               </p>
             </div>
 
@@ -317,7 +271,7 @@ export default function AktionPs5Page() {
                 {campaign?.stickersPerTicket ?? 15} Sticker = 1 Los
               </h3>
               <p className="mt-1 text-xs leading-relaxed text-gray-600">
-                Sobald deine Bestellung abgeschlossen ist, werden die Sticker deiner Telefonnummer
+                Sobald deine Bestellung abgeschlossen ist, werden die Sticker deinem Konto
                 bestätigt. Je {campaign?.stickersPerTicket ?? 15} Sticker ergeben automatisch 1
                 Gewinnlos — ohne Limit!
               </p>
@@ -378,13 +332,11 @@ export default function AktionPs5Page() {
               </p>
               <p>
                 Veranstalter: <strong>Weisses Haus GmbH (Dumbos Pizza)</strong>, Kurhausstr. 11-A,
-                97688 Bad Kissingen. Teilnahme ab 18 Jahren mit Wohnsitz in Deutschland.
-                Sammelzeitraum: 14.12.2026 (00:00 Uhr) bis 31.01.2027 (23:59 Uhr), Abschluss der
-                Bestellung bis 01.02.2027 (17:30 Uhr), Ziehung am 01.02.2027 (18:00 Uhr).{' '}
+                97688 Bad Kissingen. Teilnahme ab 18 Jahren mit Wohnsitz in Deutschland.{' '}
                 <strong>
-                  Teilnahmeberechtigt sind ausschließlich Bestellungen über die Website
-                  dumbospizza.de — Käufe über Lieferando und Drittplattformen werden nicht
-                  berücksichtigt.
+                  Teilnahmeberechtigt sind ausschließlich auf dumbospizza.de registrierte Nutzer mit
+                  eigenem Kundenkonto („Mein Konto“) — Gastbestellungen ohne Konto sowie Käufe über
+                  Lieferando und Drittplattformen werden nicht berücksichtigt.
                 </strong>
               </p>
               <p className="text-xs text-gray-500">

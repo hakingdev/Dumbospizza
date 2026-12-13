@@ -153,7 +153,21 @@ describe('PS5 Promo — Eligible amount & sticker thresholds (Section 8)', () =>
       })
     ).toBe(0);
 
-    // Website dumbospizza.de allowed
+    // Website dumbospizza.de allowed for registered accounts, excluded for unregistered guests
+    expect(
+      computeEligibleOrderAmountEur({
+        source: 'website',
+        isRegisteredUser: false,
+        subtotal: 95,
+      })
+    ).toBe(0);
+    expect(
+      computeEligibleOrderAmountEur({
+        source: 'website',
+        isRegisteredUser: true,
+        subtotal: 35,
+      })
+    ).toBe(35);
     expect(
       computeEligibleOrderAmountEur({
         source: 'website',

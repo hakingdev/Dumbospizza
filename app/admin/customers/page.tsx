@@ -68,11 +68,12 @@ export default function CustomersPage() {
           <table className="w-full">
             <thead>
               <tr className="border-b text-left text-sm text-gray-500">
-                <th className="px-6 py-3">Имя</th>
+                <th className="px-6 py-3">Имя / Регистрация</th>
                 <th className="px-6 py-3">Email</th>
                 <th className="px-6 py-3">Телефон</th>
-                <th className="px-6 py-3 text-right">Заказов</th>
+                <th className="px-6 py-3 text-right">Заказов (Сумма)</th>
                 <th className="px-6 py-3 text-right">Баллы</th>
+                <th className="px-6 py-3 text-right">PS5 Стикеры / Билеты</th>
               </tr>
             </thead>
             <tbody>
@@ -82,12 +83,36 @@ export default function CustomersPage() {
                   onClick={() => setSelected(c)}
                   className="cursor-pointer border-b hover:bg-gray-50"
                 >
-                  <td className="px-6 py-4 font-medium">{c.name}</td>
+                  <td className="px-6 py-4">
+                    <div className="font-medium text-gray-900">{c.name}</div>
+                    {c.createdAt && (
+                      <div className="text-xs text-gray-400">
+                        с {new Date(c.createdAt).toLocaleDateString('de-DE')}
+                      </div>
+                    )}
+                  </td>
                   <td className="px-6 py-4 text-gray-600">{c.email || '—'}</td>
                   <td className="px-6 py-4 text-gray-600">{c.phoneNumber}</td>
-                  <td className="px-6 py-4 text-right">{c.ordersCount}</td>
+                  <td className="px-6 py-4 text-right">
+                    <span className="font-semibold text-gray-900">{c.ordersCount}</span>
+                    {typeof c.totalSpentEur === 'number' && (
+                      <span className="ml-1.5 text-xs text-gray-500">
+                        ({c.totalSpentEur.toFixed(2)} €)
+                      </span>
+                    )}
+                  </td>
                   <td className="px-6 py-4 text-right font-semibold text-primary-600">
                     {Number(c.points).toFixed(2)}
+                  </td>
+                  <td className="px-6 py-4 text-right">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-50 px-2.5 py-1 text-xs font-bold text-orange-800">
+                      🍕 {c.ps5ConfirmedStickers ?? 0} стик. · 🎟 {c.ps5Tickets ?? 0} бил.
+                    </span>
+                    {(c.ps5PendingStickers ?? 0) > 0 && (
+                      <div className="mt-0.5 text-[11px] text-gray-400">
+                        +{c.ps5PendingStickers} ожид.
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}

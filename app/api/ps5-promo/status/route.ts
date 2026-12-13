@@ -53,6 +53,7 @@ export async function GET(request: NextRequest) {
       {
         success: true,
         ...progress,
+        isAuthenticated: Boolean(customerSession?.userId),
         myCard,
         orderStickers,
       },

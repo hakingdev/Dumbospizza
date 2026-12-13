@@ -4,6 +4,7 @@ import db from '../db/client';
 import { genObjectId } from '../db/object-id';
 import {
   coupons,
+  loyaltyPrograms,
   orders,
   promoCampaigns,
   promoCouponBindings,
@@ -14,6 +15,7 @@ import {
   type PromoDrawRow,
 } from '../db/schema';
 import { getLoyaltyRules } from '../loyalty/config';
+import { PENDING_PAYMENT_STATUS } from '../orders/payment-draft';
 import { isLieferandoOrder, ownRevenueSqlFor } from '../orders/order-source';
 import { composeSmsText } from '../sms/segments';
 import { getSmsUnsubscribeSet } from '../sms/suppression';
@@ -340,6 +342,83 @@ export async function hasPriorCompletedOrderForPhone(
   return false;
 }
 
+/**
+ * Найти зарегистрированного пользователя сайта (таблица users, role = 'customer') для заказа.
+ * По правилам акции участвуют ТОЛЬКО зарегистрированные пользователи dumbospizza.de.
+ * Гостевые заказы без аккаунта возвращают null и не получают стикеров.
+ */
+async function resolveRegisteredCustomerForOrder(
+  order: any,
+  orderCreatedAt: Date
+): Promise<{
+  userId: string;
+  name: string;
+  email: string | null;
+  phoneE164: string;
+} | null> {
+  const rawUserId =
+    typeof order.user === 'string' && order.user
+      ? order.user
+      : order.user && typeof order.user === 'object' && order.user.id
+        ? String(order.user.id)
+        : null;
+
+  if (rawUserId) {
+    const uRows = await db
+      .select({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+        phoneNumber: users.phoneNumber,
+        role: users.role,
+      })
+      .from(users)
+      .where(eq(users.id, rawUserId))
+      .limit(1);
+    const u = uRows[0];
+    if (!u || u.role !== 'customer') return null;
+    const phoneE164 =
+      normalizePromoPhoneE164(u.phoneNumber) || normalizePromoPhoneE164(order.phoneNumber);
+    if (!phoneE164) return null;
+    return { userId: u.id, name: u.name, email: u.email, phoneE164 };
+  }
+
+  // Страховка на случай, если у УЖЕ зарегистрированного клиента истекла сессия в браузере:
+  // ищем аккаунт с тем же E.164 телефоном, созданный НЕ ПОЗЖЕ момента оформления заказа.
+  const orderPhoneE164 = normalizePromoPhoneE164(order.phoneNumber);
+  if (!orderPhoneE164) return null;
+  const suffix = phoneDigitsSuffix(orderPhoneE164, 8);
+  if (!suffix) return null;
+
+  const candidates = await db
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      phoneNumber: users.phoneNumber,
+      role: users.role,
+      createdAt: users.createdAt,
+    })
+    .from(users)
+    .where(
+      and(
+        eq(users.role, 'customer'),
+        sql`right(regexp_replace(${users.phoneNumber}, '[^0-9]', '', 'g'), 8) = ${suffix}`
+      )
+    );
+
+  for (const u of candidates) {
+    if (normalizePromoPhoneE164(u.phoneNumber) !== orderPhoneE164) continue;
+    // Гостевой заказ, сделанный ДО регистрации аккаунта, задним числом не засчитывается
+    if (u.createdAt && new Date(u.createdAt).getTime() > orderCreatedAt.getTime() + 60_000) {
+      continue;
+    }
+    return { userId: u.id, name: u.name, email: u.email, phoneE164: orderPhoneE164 };
+  }
+
+  return null;
+}
+
 async function computeBreakdownForOrder(order: any, campaign: Ps5CampaignConfig) {
   let pointValueEuro = 1;
   try {
@@ -349,20 +428,26 @@ async function computeBreakdownForOrder(order: any, campaign: Ps5CampaignConfig)
     /* default 1 € */
   }
 
-  const eligibleAmountEur = computeEligibleOrderAmountEur({
-    ...order,
-    pointValueEuro,
-  });
-
   const orderId = String(order._id || order.id || '');
-  const phoneE164 = normalizePromoPhoneE164(order.phoneNumber);
-  if (!phoneE164 || !orderId) return null;
+  if (!orderId) return null;
 
   const orderCreatedAt = order.createdAt ? new Date(order.createdAt) : new Date();
   if (!isOrderInCollectionWindow(orderCreatedAt, campaign)) return null;
   if (isLieferandoOrder(order)) return null;
   if (order.source && order.source !== 'website') return null;
+
+  // Участвуют ТОЛЬКО зарегистрированные пользователи dumbospizza.de
+  const registeredUser = await resolveRegisteredCustomerForOrder(order, orderCreatedAt);
+  if (!registeredUser) return null;
+
+  const phoneE164 = registeredUser.phoneE164;
   if (await isExcludedStaffPhone(phoneE164, campaign)) return null;
+
+  const eligibleAmountEur = computeEligibleOrderAmountEur({
+    ...order,
+    isRegisteredUser: true,
+    pointValueEuro,
+  });
 
   // Есть ли уже не-void бонус первого заказа в журнале этой кампании?
   const existingBonus = await db
@@ -394,7 +479,7 @@ async function computeBreakdownForOrder(order: any, campaign: Ps5CampaignConfig)
   return {
     orderId,
     orderNumber: order.orderNumber ? String(order.orderNumber) : null,
-    customerName: order.customerName ? String(order.customerName) : null,
+    customerName: registeredUser.name || (order.customerName ? String(order.customerName) : null),
     phoneE164,
     breakdown,
   };
@@ -784,23 +869,35 @@ export async function getPublicCampaignProgress(): Promise<PublicCampaignProgres
     const campaign = await getOrCreatePs5Campaign();
     const excluded = await getExcludedStaffPhoneSet(campaign);
 
-    const participantRows = await db
-      .select({
-        phoneE164: promoStickerLedger.phoneE164,
-        confirmed: sql<number>`coalesce(sum(${promoStickerLedger.delta}), 0)::int`,
-      })
-      .from(promoStickerLedger)
-      .where(
-        and(
-          eq(promoStickerLedger.campaignId, campaign.id),
-          eq(promoStickerLedger.status, 'confirmed')
+    const [participantRows, registeredCustomerPhones] = await Promise.all([
+      db
+        .select({
+          phoneE164: promoStickerLedger.phoneE164,
+          confirmed: sql<number>`coalesce(sum(${promoStickerLedger.delta}), 0)::int`,
+        })
+        .from(promoStickerLedger)
+        .where(
+          and(
+            eq(promoStickerLedger.campaignId, campaign.id),
+            eq(promoStickerLedger.status, 'confirmed')
+          )
         )
-      )
-      .groupBy(promoStickerLedger.phoneE164);
+        .groupBy(promoStickerLedger.phoneE164),
+      db
+        .select({ phoneNumber: users.phoneNumber })
+        .from(users)
+        .where(eq(users.role, 'customer')),
+    ]);
+
+    const registeredSet = new Set<string>();
+    for (const u of registeredCustomerPhones) {
+      const norm = normalizePromoPhoneE164(u.phoneNumber);
+      if (norm) registeredSet.add(norm);
+    }
 
     let totalConfirmedTickets = 0;
     for (const r of participantRows) {
-      if (excluded.has(r.phoneE164)) continue;
+      if (excluded.has(r.phoneE164) || !registeredSet.has(r.phoneE164)) continue;
       totalConfirmedTickets += computeTicketsCount(
         Math.max(0, Number(r.confirmed) || 0),
         campaign.stickersPerTicket
@@ -1165,14 +1262,32 @@ export async function updatePs5CampaignSettings(
     updatedAt: new Date(),
   };
 
+  // Проверяем, были ли уже реально выданы стикеры за заказы в этой кампании
+  const existingOrderStickers = await db
+    .select({ id: promoStickerLedger.id })
+    .from(promoStickerLedger)
+    .where(
+      and(
+        eq(promoStickerLedger.campaignId, current.id),
+        ne(promoStickerLedger.status, 'void'),
+        inArray(promoStickerLedger.reason, ['order', 'first_order_bonus'])
+      )
+    )
+    .limit(1);
+  const hasIssuedOrderStickers = existingOrderStickers.length > 0;
+
   if (patch.title !== undefined) updateData.title = String(patch.title).trim();
   if (patch.isActive !== undefined) {
     const nextActive = Boolean(patch.isActive);
     updateData.isActive = nextActive;
-    // Если акцию вручную включили раньше даты startsAt — открываем окно приёма заказов сразу с текущего момента
-    if (nextActive && patch.startsAt === undefined) {
+    // Если акцию включают вручную (не авто-старт по расписанию), фиксируем точный момент включения:
+    // - всегда, если дата старта была в будущем;
+    // - а также если акция была выключена и ещё ни один заказ не получал стикеры (напр. после тестового включения попапа).
+    if (nextActive && patch.startsAt === undefined && patch.launchNow !== false) {
       const now = new Date();
-      if (current.startsAt.getTime() > now.getTime()) {
+      if (!current.isActive && !hasIssuedOrderStickers) {
+        updateData.startsAt = now;
+      } else if (current.startsAt.getTime() > now.getTime()) {
         updateData.startsAt = now;
       }
     }
@@ -1180,7 +1295,7 @@ export async function updatePs5CampaignSettings(
   if (patch.launchNow) {
     updateData.isActive = true;
     const now = new Date();
-    if (current.startsAt.getTime() > now.getTime()) {
+    if ((!current.isActive && !hasIssuedOrderStickers) || current.startsAt.getTime() > now.getTime()) {
       updateData.startsAt = now;
     }
   }
@@ -1245,14 +1360,46 @@ export async function updatePs5CampaignSettings(
 }
 
 export interface AdminParticipantSummary {
+  userId: string | null;
+  isRegistered: boolean;
+  email: string | null;
+  registeredAt: string | null;
   phoneE164: string;
   phoneMasked: string;
+  rawPhone: string;
   customerName: string;
+  /** Все заказы клиента на сайте за всё время (справочно, до/вне акции) */
+  totalSiteOrdersCount: number;
+  /** Общая сумма завершённых заказов клиента на сайте за всё время (€) */
+  totalSiteSpentEur: number;
+  /** Баланс бонусных баллов Treueprogramm (справочно) */
+  loyaltyPoints: number;
+  /** Подтверждённые стикеры акции PS5 (с момента включения акции) */
   confirmedStickers: number;
+  /** Ожидаемые стикеры по заказам в доставке */
   pendingStickers: number;
+  /** Заработанные лотерейные билеты (floor(confirmed / 15)) */
   tickets: number;
+  /** Подтверждённых заказов, выполнивших условия акции PS5 (≥ 30 € чистыми) */
   ordersCount: number;
+  /** Чистая сумма товаров в подтверждённых заказах по условиям акции PS5 (€) */
   eligibleRevenueEur: number;
+  /** Заказов по условиям акции PS5, находящихся сейчас в доставке (pending) */
+  pendingOrdersCount: number;
+  /** Чистая сумма товаров по заказам акции PS5 в доставке (€) */
+  pendingEligibleRevenueEur: number;
+  /** Всего заказов, выполнивших условия акции (подтверждённые + в доставке) */
+  qualifyingPromoOrdersTotal: number;
+  /** Общая чистая сумма товаров по условиям акции (подтверждённые + в доставке, €) */
+  qualifyingPromoRevenueTotalEur: number;
+  /** Все заказы этого зарег. пользователя на сайте за период активной акции (включая < 30 €) */
+  promoWindowSiteOrdersCount: number;
+  /** Сумма всех заказов этого зарег. пользователя на сайте за период активной акции (€) */
+  promoWindowSiteSpentEur: number;
+  /** Заказы за время активной акции, которые НЕ прошли по условиям (< 30 € чистыми) */
+  promoNonQualifyingOrdersCount: number;
+  /** Выданные персональные купоны акции PS5 */
+  issuedCouponsCount: number;
   isExcludedStaff: boolean;
   lastActivityAt: string;
 }
@@ -1263,7 +1410,16 @@ export async function getAdminParticipantsAndStats(): Promise<{
   ticketPool: TicketPoolEntry[];
   draws: PromoDrawRow[];
   stats: {
+    hasPromoStarted: boolean;
+    totalRegisteredUsers: number;
+    /** Зарег. пользователи, сделавшие покупки ПО УСЛОВИЯМ АКЦИИ (с момента включения) */
     totalParticipants: number;
+    /** Из них с уже доставленными/подтверждёнными заказами по условиям */
+    confirmedQualifyingUsers: number;
+    /** Зарег. пользователи, делавшие любые заказы на сайте во время акции (включая < 30 €) */
+    registeredOrderedDuringPromo: number;
+    /** Зарег. пользователи, заказывавшие во время акции ТОЛЬКО ниже порога (< 30 €, 0 стикеров) */
+    registeredBelowThresholdOnly: number;
     participantsWithTicket: number;
     participantsConsolationEligible: number;
     totalConfirmedStickers: number;
@@ -1273,7 +1429,9 @@ export async function getAdminParticipantsAndStats(): Promise<{
     ps5Unlocked: boolean;
     projectedTicketsAtEnd: number;
     promoOrdersCount: number;
+    promoPendingOrdersCount: number;
     promoEligibleRevenueEur: number;
+    promoPendingEligibleRevenueEur: number;
     promoAvgCheckEur: number;
     baselineAvgCheckEur: number;
     baselineOrdersPerDay: number;
@@ -1282,42 +1440,189 @@ export async function getAdminParticipantsAndStats(): Promise<{
 }> {
   const campaign = await getOrCreatePs5Campaign();
   const excludedSet = await getExcludedStaffPhoneSet(campaign);
+  const nowMs = Date.now();
 
-  const ledgerRows = await db
-    .select()
-    .from(promoStickerLedger)
-    .where(
-      and(
-        eq(promoStickerLedger.campaignId, campaign.id),
-        ne(promoStickerLedger.status, 'void')
-      )
-    )
-    .orderBy(desc(promoStickerLedger.createdAt));
+  // 1. Все зарегистрированные пользователи сайта (users), их баллы (loyalty_programs),
+  //    история заказов (orders), журнал стикеров PS5 и выданные купоны.
+  const [registeredUsers, loyaltyRows, siteOrdersAgg, ledgerRows, couponBindingRows] =
+    await Promise.all([
+      db
+        .select({
+          id: users.id,
+          name: users.name,
+          email: users.email,
+          phoneNumber: users.phoneNumber,
+          role: users.role,
+          createdAt: users.createdAt,
+        })
+        .from(users)
+        .orderBy(desc(users.createdAt)),
+      db
+        .select({
+          user: loyaltyPrograms.user,
+          balance: loyaltyPrograms.balance,
+        })
+        .from(loyaltyPrograms),
+      db
+        .select({
+          userId: orders.user,
+          phoneNumber: orders.phoneNumber,
+          status: orders.status,
+          cnt: sql<number>`count(*)::int`,
+          spent: sql<number>`coalesce(sum(case when ${orders.status} = 'completed' then ${orders.total} else 0 end), 0)`,
+        })
+        .from(orders)
+        .where(and(ne(orders.status, PENDING_PAYMENT_STATUS), ownRevenueSqlFor(orders.source)))
+        .groupBy(orders.user, orders.phoneNumber, orders.status),
+      db
+        .select()
+        .from(promoStickerLedger)
+        .where(
+          and(
+            eq(promoStickerLedger.campaignId, campaign.id),
+            ne(promoStickerLedger.status, 'void')
+          )
+        )
+        .orderBy(desc(promoStickerLedger.createdAt)),
+      db
+        .select({
+          phoneE164: promoCouponBindings.phoneE164,
+          cnt: sql<number>`count(*)::int`,
+        })
+        .from(promoCouponBindings)
+        .where(eq(promoCouponBindings.campaignId, campaign.id))
+        .groupBy(promoCouponBindings.phoneE164),
+    ]);
 
-  const byPhone = new Map<
+  // Акция считается запущенной только если она сейчас активна (и время старта наступило)
+  // ИЛИ если в журнале уже есть реальные начисления по заказам.
+  const hasRealLedgerEntries = ledgerRows.some(
+    (r) => r.reason === 'order' || r.reason === 'first_order_bonus' || r.reason === 'manual_adjust'
+  );
+  const hasPromoStarted =
+    Boolean(campaign.isActive && nowMs >= campaign.startsAt.getTime()) || hasRealLedgerEntries;
+
+  // Если акция уже запущена — загружаем заказы на сайте строго с момента включения (campaign.startsAt),
+  // чтобы видеть кто из зарегистрированных покупал во время акции (в т.ч. заказы < 30 €).
+  const promoWindowRawOrders = hasPromoStarted
+    ? await db
+        .select({
+          id: orders.id,
+          userId: orders.user,
+          phoneNumber: orders.phoneNumber,
+          status: orders.status,
+          total: orders.total,
+          createdAt: orders.createdAt,
+        })
+        .from(orders)
+        .where(
+          and(
+            ne(orders.status, PENDING_PAYMENT_STATUS),
+            ne(orders.status, 'cancelled'),
+            ownRevenueSqlFor(orders.source),
+            sql`${orders.createdAt} >= ${campaign.startsAt.toISOString()} AND ${orders.createdAt} <= ${campaign.collectEndsAt.toISOString()}`
+          )
+        )
+    : [];
+
+  const loyaltyByUserId = new Map<string, number>();
+  for (const l of loyaltyRows) {
+    loyaltyByUserId.set(l.user, Math.round((Number(l.balance) || 0) * 100) / 100);
+  }
+
+  const couponsByPhone = new Map<string, number>();
+  for (const cb of couponBindingRows) {
+    couponsByPhone.set(cb.phoneE164, Number(cb.cnt) || 0);
+  }
+
+  // Индекс зарегистрированных юзеров по id и по нормализованному телефону для точной привязки заказов периода акции
+  const regUserById = new Map<
+    string,
+    { id: string; normPhone: string; createdAtMs: number }
+  >();
+  const regUserByPhone = new Map<
+    string,
+    { id: string; normPhone: string; createdAtMs: number }
+  >();
+  for (const u of registeredUsers) {
+    const normPhone = normalizePromoPhoneE164(u.phoneNumber) || `user:${u.id}`;
+    const createdAtMs = u.createdAt ? new Date(u.createdAt).getTime() : 0;
+    const rec = { id: u.id, normPhone, createdAtMs };
+    regUserById.set(u.id, rec);
+    if (normPhone.startsWith('+') && !regUserByPhone.has(normPhone)) {
+      regUserByPhone.set(normPhone, rec);
+    }
+  }
+
+  const promoWindowByUserId = new Map<string, { count: number; spentCents: number }>();
+  for (const ord of promoWindowRawOrders) {
+    const ordMs = ord.createdAt ? new Date(ord.createdAt).getTime() : nowMs;
+    let matchedUser = ord.userId ? regUserById.get(ord.userId) : undefined;
+    if (!matchedUser) {
+      const ordPhone = normalizePromoPhoneE164(ord.phoneNumber);
+      const candidate = ordPhone ? regUserByPhone.get(ordPhone) : undefined;
+      if (candidate && candidate.createdAtMs <= ordMs + 60_000) {
+        matchedUser = candidate;
+      }
+    }
+    if (matchedUser) {
+      const cur = promoWindowByUserId.get(matchedUser.id) || { count: 0, spentCents: 0 };
+      cur.count += 1;
+      cur.spentCents += Math.round((Number(ord.total) || 0) * 100);
+      promoWindowByUserId.set(matchedUser.id, cur);
+    }
+  }
+
+  // Агрегация всех заказов сайта за всё время по userId и по нормализованному телефону E.164 (справочно)
+  const ordersByUserId = new Map<string, { count: number; spentCents: number }>();
+  const ordersByPhoneE164 = new Map<string, { count: number; spentCents: number }>();
+  for (const row of siteOrdersAgg) {
+    const cnt = Number(row.cnt) || 0;
+    const spentCents = Math.round((Number(row.spent) || 0) * 100);
+    if (row.userId) {
+      const cur = ordersByUserId.get(row.userId) || { count: 0, spentCents: 0 };
+      cur.count += cnt;
+      cur.spentCents += spentCents;
+      ordersByUserId.set(row.userId, cur);
+    }
+    const norm = normalizePromoPhoneE164(row.phoneNumber);
+    if (norm) {
+      const cur = ordersByPhoneE164.get(norm) || { count: 0, spentCents: 0 };
+      cur.count += cnt;
+      cur.spentCents += spentCents;
+      ordersByPhoneE164.set(norm, cur);
+    }
+  }
+
+  // Агрегация журнала стикеров PS5 по E.164 (подтверждённые и в доставке отдельно)
+  const ledgerByPhone = new Map<
     string,
     {
       customerName: string;
       confirmed: number;
       pending: number;
-      orderIds: Set<string>;
-      revenueCents: number;
+      confirmedOrderIds: Set<string>;
+      confirmedRevenueCents: number;
+      pendingOrderIds: Set<string>;
+      pendingRevenueCents: number;
       lastAt: Date;
     }
   >();
 
   for (const r of ledgerRows) {
-    let entry = byPhone.get(r.phoneE164);
+    let entry = ledgerByPhone.get(r.phoneE164);
     if (!entry) {
       entry = {
         customerName: r.customerName || '',
         confirmed: 0,
         pending: 0,
-        orderIds: new Set<string>(),
-        revenueCents: 0,
+        confirmedOrderIds: new Set<string>(),
+        confirmedRevenueCents: 0,
+        pendingOrderIds: new Set<string>(),
+        pendingRevenueCents: 0,
         lastAt: new Date(r.createdAt),
       };
-      byPhone.set(r.phoneE164, entry);
+      ledgerByPhone.set(r.phoneE164, entry);
     }
     if (!entry.customerName && r.customerName) {
       entry.customerName = r.customerName;
@@ -1328,36 +1633,134 @@ export async function getAdminParticipantsAndStats(): Promise<{
     if (r.status === 'confirmed') {
       entry.confirmed += r.delta;
       if (r.reason === 'order' && r.orderId) {
-        entry.orderIds.add(r.orderId);
-        entry.revenueCents += Math.round((Number(r.eligibleAmountEur) || 0) * 100);
+        entry.confirmedOrderIds.add(r.orderId);
+        entry.confirmedRevenueCents += Math.round((Number(r.eligibleAmountEur) || 0) * 100);
       }
       if (r.reason === 'cancel' && r.orderId) {
-        entry.orderIds.delete(r.orderId);
+        entry.confirmedOrderIds.delete(r.orderId);
       }
     } else if (r.status === 'pending') {
       entry.pending += r.delta;
+      if (r.reason === 'order' && r.orderId) {
+        entry.pendingOrderIds.add(r.orderId);
+        entry.pendingRevenueCents += Math.round((Number(r.eligibleAmountEur) || 0) * 100);
+      }
     }
   }
 
   const participants: AdminParticipantSummary[] = [];
-  Array.from(byPhone.entries()).forEach(([phoneE164, v]) => {
-    const confirmedStickers = Math.max(0, v.confirmed);
-    const pendingStickers = Math.max(0, v.pending);
-    const isExcludedStaff = excludedSet.has(phoneE164);
+  const seenPhones = new Set<string>();
+  let totalRegisteredCustomerUsers = 0;
+
+  for (const u of registeredUsers) {
+    const isStaffRole = u.role === 'admin' || u.role === 'staff';
+    if (!isStaffRole) totalRegisteredCustomerUsers += 1;
+
+    const normPhone = normalizePromoPhoneE164(u.phoneNumber) || `user:${u.id}`;
+    seenPhones.add(normPhone);
+
+    const ledger = ledgerByPhone.get(normPhone);
+    const byUid = ordersByUserId.get(u.id);
+    const byPh = ordersByPhoneE164.get(normPhone);
+    const totalSiteOrdersCount = Math.max(byUid?.count ?? 0, byPh?.count ?? 0);
+    const totalSiteSpentEur =
+      Math.round(Math.max(byUid?.spentCents ?? 0, byPh?.spentCents ?? 0)) / 100;
+
+    const confirmedStickers = Math.max(0, ledger?.confirmed ?? 0);
+    const pendingStickers = Math.max(0, ledger?.pending ?? 0);
+    const isExcludedStaff = isStaffRole || excludedSet.has(normPhone);
     const tickets = isExcludedStaff
       ? 0
       : computeTicketsCount(confirmedStickers, campaign.stickersPerTicket);
 
+    const ordersCount = ledger?.confirmedOrderIds.size ?? 0;
+    const eligibleRevenueEur = Math.round(ledger?.confirmedRevenueCents ?? 0) / 100;
+    const pendingOrdersCount = ledger?.pendingOrderIds.size ?? 0;
+    const pendingEligibleRevenueEur = Math.round(ledger?.pendingRevenueCents ?? 0) / 100;
+    const qualifyingPromoOrdersTotal = ordersCount + pendingOrdersCount;
+    const qualifyingPromoRevenueTotalEur =
+      Math.round((eligibleRevenueEur + pendingEligibleRevenueEur) * 100) / 100;
+
+    const promoWin = promoWindowByUserId.get(u.id);
+    const promoWindowSiteOrdersCount = Math.max(
+      qualifyingPromoOrdersTotal,
+      promoWin?.count ?? 0
+    );
+    const promoWindowSiteSpentEur = Math.max(
+      qualifyingPromoRevenueTotalEur,
+      Math.round(promoWin?.spentCents ?? 0) / 100
+    );
+    const promoNonQualifyingOrdersCount = Math.max(
+      0,
+      promoWindowSiteOrdersCount - qualifyingPromoOrdersTotal
+    );
+
     participants.push({
-      phoneE164,
-      phoneMasked: maskPhoneE164(phoneE164),
-      customerName: v.customerName || '—',
+      userId: u.id,
+      isRegistered: true,
+      email: u.email || null,
+      registeredAt: u.createdAt ? new Date(u.createdAt).toISOString() : null,
+      phoneE164: normPhone,
+      phoneMasked: normPhone.startsWith('+') ? maskPhoneE164(normPhone) : u.phoneNumber || '—',
+      rawPhone: u.phoneNumber || '—',
+      customerName: u.name || ledger?.customerName || '—',
+      totalSiteOrdersCount,
+      totalSiteSpentEur,
+      loyaltyPoints: loyaltyByUserId.get(u.id) ?? 0,
       confirmedStickers,
       pendingStickers,
       tickets,
-      ordersCount: v.orderIds.size,
-      eligibleRevenueEur: Math.round(v.revenueCents) / 100,
+      ordersCount,
+      eligibleRevenueEur,
+      pendingOrdersCount,
+      pendingEligibleRevenueEur,
+      qualifyingPromoOrdersTotal,
+      qualifyingPromoRevenueTotalEur,
+      promoWindowSiteOrdersCount,
+      promoWindowSiteSpentEur,
+      promoNonQualifyingOrdersCount,
+      issuedCouponsCount: couponsByPhone.get(normPhone) ?? 0,
       isExcludedStaff,
+      lastActivityAt: (ledger?.lastAt || u.createdAt || new Date()).toISOString(),
+    });
+  }
+
+  // Если в журнале остались ручные записи по номерам без строки в users — показываем с пометкой "Не зарегистрирован" (без права на билет)
+  Array.from(ledgerByPhone.entries()).forEach(([phoneE164, v]) => {
+    if (seenPhones.has(phoneE164)) return;
+    const byPh = ordersByPhoneE164.get(phoneE164);
+    const ordersCount = v.confirmedOrderIds.size;
+    const eligibleRevenueEur = Math.round(v.confirmedRevenueCents) / 100;
+    const pendingOrdersCount = v.pendingOrderIds.size;
+    const pendingEligibleRevenueEur = Math.round(v.pendingRevenueCents) / 100;
+    participants.push({
+      userId: null,
+      isRegistered: false,
+      email: null,
+      registeredAt: null,
+      phoneE164,
+      phoneMasked: maskPhoneE164(phoneE164),
+      rawPhone: phoneE164,
+      customerName: v.customerName || 'Гость (без аккаунта)',
+      totalSiteOrdersCount: byPh?.count ?? 0,
+      totalSiteSpentEur: Math.round(byPh?.spentCents ?? 0) / 100,
+      loyaltyPoints: 0,
+      confirmedStickers: Math.max(0, v.confirmed),
+      pendingStickers: Math.max(0, v.pending),
+      tickets: 0,
+      ordersCount,
+      eligibleRevenueEur,
+      pendingOrdersCount,
+      pendingEligibleRevenueEur,
+      qualifyingPromoOrdersTotal: ordersCount + pendingOrdersCount,
+      qualifyingPromoRevenueTotalEur:
+        Math.round((eligibleRevenueEur + pendingEligibleRevenueEur) * 100) / 100,
+      promoWindowSiteOrdersCount: ordersCount + pendingOrdersCount,
+      promoWindowSiteSpentEur:
+        Math.round((eligibleRevenueEur + pendingEligibleRevenueEur) * 100) / 100,
+      promoNonQualifyingOrdersCount: 0,
+      issuedCouponsCount: couponsByPhone.get(phoneE164) ?? 0,
+      isExcludedStaff: excludedSet.has(phoneE164),
       lastActivityAt: v.lastAt.toISOString(),
     });
   });
@@ -1366,29 +1769,62 @@ export async function getAdminParticipantsAndStats(): Promise<{
     (a, b) =>
       b.tickets - a.tickets ||
       b.confirmedStickers - a.confirmedStickers ||
-      b.pendingStickers - a.pendingStickers
+      b.pendingStickers - a.pendingStickers ||
+      b.qualifyingPromoOrdersTotal - a.qualifyingPromoOrdersTotal ||
+      b.promoWindowSiteOrdersCount - a.promoWindowSiteOrdersCount ||
+      b.totalSiteOrdersCount - a.totalSiteOrdersCount ||
+      new Date(b.lastActivityAt).getTime() - new Date(a.lastActivityAt).getTime()
   );
 
+  // В розыгрыш попадают СТРОГО только зарегистрированные пользователи без флага сотрудника
   const ticketPool = buildTicketPool(
-    participants.map((p) => ({
-      phoneE164: p.phoneE164,
-      confirmedStickers: p.confirmedStickers,
-      customerName: p.customerName,
-      isExcluded: p.isExcludedStaff,
-    })),
+    participants
+      .filter((p) => p.isRegistered && !p.isExcludedStaff && p.phoneE164.startsWith('+'))
+      .map((p) => ({
+        phoneE164: p.phoneE164,
+        confirmedStickers: p.confirmedStickers,
+        customerName: p.customerName,
+        isExcluded: p.isExcludedStaff,
+      })),
     campaign.stickersPerTicket
   );
 
-  const eligibleParticipants = participants.filter((p) => !p.isExcludedStaff);
-  const totalConfirmedStickers = eligibleParticipants.reduce(
+  const eligibleRegistered = participants.filter((p) => p.isRegistered && !p.isExcludedStaff);
+  const activeWithStickers = eligibleRegistered.filter(
+    (p) =>
+      p.qualifyingPromoOrdersTotal > 0 || p.confirmedStickers > 0 || p.pendingStickers > 0
+  );
+  const confirmedQualifyingUsers = eligibleRegistered.filter(
+    (p) => p.ordersCount > 0 || p.confirmedStickers > 0
+  ).length;
+  const registeredOrderedDuringPromo = eligibleRegistered.filter(
+    (p) => p.promoWindowSiteOrdersCount > 0 || p.confirmedStickers > 0 || p.pendingStickers > 0
+  ).length;
+  const registeredBelowThresholdOnly = eligibleRegistered.filter(
+    (p) =>
+      p.promoWindowSiteOrdersCount > 0 &&
+      p.qualifyingPromoOrdersTotal === 0 &&
+      p.confirmedStickers === 0 &&
+      p.pendingStickers === 0
+  ).length;
+
+  const totalConfirmedStickers = eligibleRegistered.reduce(
     (s, p) => s + p.confirmedStickers,
     0
   );
-  const totalPendingStickers = eligibleParticipants.reduce((s, p) => s + p.pendingStickers, 0);
+  const totalPendingStickers = eligibleRegistered.reduce((s, p) => s + p.pendingStickers, 0);
   const totalConfirmedTickets = ticketPool.length;
-  const promoOrdersCount = eligibleParticipants.reduce((s, p) => s + p.ordersCount, 0);
+  const promoOrdersCount = eligibleRegistered.reduce((s, p) => s + p.ordersCount, 0);
+  const promoPendingOrdersCount = eligibleRegistered.reduce(
+    (s, p) => s + p.pendingOrdersCount,
+    0
+  );
   const promoEligibleRevenueEur =
-    Math.round(eligibleParticipants.reduce((s, p) => s + p.eligibleRevenueEur * 100, 0)) / 100;
+    Math.round(eligibleRegistered.reduce((s, p) => s + p.eligibleRevenueEur * 100, 0)) / 100;
+  const promoPendingEligibleRevenueEur =
+    Math.round(
+      eligibleRegistered.reduce((s, p) => s + p.pendingEligibleRevenueEur * 100, 0)
+    ) / 100;
 
   // База сравнения: 21 день до старта акции
   const baselineStart = new Date(campaign.startsAt.getTime() - 21 * 24 * 3600 * 1000);
@@ -1406,19 +1842,21 @@ export async function getAdminParticipantsAndStats(): Promise<{
           sql`${orders.createdAt} >= ${baselineStart.toISOString()} AND ${orders.createdAt} < ${campaign.startsAt.toISOString()}`
         )
       ),
-    db
-      .select({
-        cnt: sql<number>`count(*)::int`,
-        avgTotal: sql<number>`coalesce(avg(${orders.total}), 0)`,
-      })
-      .from(orders)
-      .where(
-        and(
-          eq(orders.status, 'completed'),
-          ownRevenueSqlFor(orders.source),
-          sql`${orders.createdAt} >= ${campaign.startsAt.toISOString()} AND ${orders.createdAt} <= ${campaign.collectEndsAt.toISOString()}`
-        )
-      ),
+    hasPromoStarted
+      ? db
+          .select({
+            cnt: sql<number>`count(*)::int`,
+            avgTotal: sql<number>`coalesce(avg(${orders.total}), 0)`,
+          })
+          .from(orders)
+          .where(
+            and(
+              eq(orders.status, 'completed'),
+              ownRevenueSqlFor(orders.source),
+              sql`${orders.createdAt} >= ${campaign.startsAt.toISOString()} AND ${orders.createdAt} <= ${campaign.collectEndsAt.toISOString()}`
+            )
+          )
+      : Promise.resolve([{ cnt: 0, avgTotal: 0 }]),
     db
       .select()
       .from(promoDraws)
@@ -1426,7 +1864,6 @@ export async function getAdminParticipantsAndStats(): Promise<{
       .orderBy(desc(promoDraws.executedAt)),
   ]);
 
-  const nowMs = Date.now();
   const totalDurationDays = Math.max(
     1,
     (campaign.collectEndsAt.getTime() - campaign.startsAt.getTime()) / (24 * 3600 * 1000)
@@ -1439,12 +1876,12 @@ export async function getAdminParticipantsAndStats(): Promise<{
     )
   );
   const projectedTicketsAtEnd =
-    nowMs < campaign.startsAt.getTime()
+    !hasPromoStarted || nowMs < campaign.startsAt.getTime()
       ? 0
       : Math.round((totalConfirmedTickets / elapsedDays) * totalDurationDays);
 
   const baseCount = Number(baselineAgg[0]?.cnt) || 0;
-  const promoAllCompletedCount = Number(promoOrdersAgg[0]?.cnt) || 0;
+  const promoAllCompletedCount = hasPromoStarted ? Number(promoOrdersAgg[0]?.cnt) || 0 : 0;
 
   return {
     campaign,
@@ -1452,9 +1889,14 @@ export async function getAdminParticipantsAndStats(): Promise<{
     ticketPool,
     draws,
     stats: {
-      totalParticipants: eligibleParticipants.length,
-      participantsWithTicket: eligibleParticipants.filter((p) => p.tickets >= 1).length,
-      participantsConsolationEligible: eligibleParticipants.filter(
+      hasPromoStarted,
+      totalRegisteredUsers: totalRegisteredCustomerUsers,
+      totalParticipants: activeWithStickers.length,
+      confirmedQualifyingUsers,
+      registeredOrderedDuringPromo,
+      registeredBelowThresholdOnly,
+      participantsWithTicket: eligibleRegistered.filter((p) => p.tickets >= 1).length,
+      participantsConsolationEligible: eligibleRegistered.filter(
         (p) => p.confirmedStickers >= campaign.consolationMinStickers
       ).length,
       totalConfirmedStickers,
@@ -1464,12 +1906,16 @@ export async function getAdminParticipantsAndStats(): Promise<{
       ps5Unlocked: totalConfirmedTickets >= campaign.ps5UnlockTickets,
       projectedTicketsAtEnd,
       promoOrdersCount,
+      promoPendingOrdersCount,
       promoEligibleRevenueEur,
-      promoAvgCheckEur: Math.round((Number(promoOrdersAgg[0]?.avgTotal) || 0) * 100) / 100,
+      promoPendingEligibleRevenueEur,
+      promoAvgCheckEur: hasPromoStarted
+        ? Math.round((Number(promoOrdersAgg[0]?.avgTotal) || 0) * 100) / 100
+        : 0,
       baselineAvgCheckEur: Math.round((Number(baselineAgg[0]?.avgTotal) || 0) * 100) / 100,
       baselineOrdersPerDay: Math.round((baseCount / 21) * 10) / 10,
       promoOrdersPerDay:
-        nowMs < campaign.startsAt.getTime()
+        !hasPromoStarted || nowMs < campaign.startsAt.getTime()
           ? 0
           : Math.round((promoAllCompletedCount / elapsedDays) * 10) / 10,
     },
@@ -1775,7 +2221,9 @@ export async function issueConsolationCoupons(params: {
 
   const eligible = participants.filter(
     (p) =>
+      p.isRegistered &&
       !p.isExcludedStaff &&
+      p.phoneE164.startsWith('+') &&
       p.confirmedStickers >= campaign.consolationMinStickers &&
       p.phoneE164 !== activeDraw.winnerPhoneE164
   );

@@ -56,6 +56,12 @@ export function Ps5AdminManager() {
   const [data, setData] = useState<any>(null);
 
   const [search, setSearch] = useState('');
+  const [statsTableMode, setStatsTableMode] = useState<
+    'qualifying' | 'below_threshold' | 'all_registered'
+  >('qualifying');
+  const [participantFilter, setParticipantFilter] = useState<
+    'qualifying' | 'below_threshold' | 'with_tickets' | 'all_registered' | 'staff'
+  >('qualifying');
   const [revealPhones, setRevealPhones] = useState(false);
 
   const [adjPhone, setAdjPhone] = useState('');
@@ -211,17 +217,77 @@ export function Ps5AdminManager() {
     }
   };
 
+  const isQualifyingParticipant = useCallback((p: any) => {
+    return (
+      Boolean(p.isRegistered) &&
+      !p.isExcludedStaff &&
+      ((p.qualifyingPromoOrdersTotal || 0) > 0 ||
+        (p.confirmedStickers || 0) > 0 ||
+        (p.pendingStickers || 0) > 0)
+    );
+  }, []);
+
+  const isBelowThresholdInPromo = useCallback(
+    (p: any) => {
+      return (
+        Boolean(p.isRegistered) &&
+        !p.isExcludedStaff &&
+        !isQualifyingParticipant(p) &&
+        (p.promoWindowSiteOrdersCount || 0) > 0
+      );
+    },
+    [isQualifyingParticipant]
+  );
+
+  const participantCounts = useMemo(() => {
+    const list: any[] = data?.participants || [];
+    return {
+      qualifying: list.filter(isQualifyingParticipant).length,
+      belowThreshold: list.filter(isBelowThresholdInPromo).length,
+      withTickets: list.filter((p) => p.isRegistered && !p.isExcludedStaff && (p.tickets || 0) >= 1)
+        .length,
+      registeredCustomers: list.filter((p) => p.isRegistered && !p.isExcludedStaff).length,
+      staff: list.filter((p) => p.isExcludedStaff).length,
+    };
+  }, [data?.participants, isQualifyingParticipant, isBelowThresholdInPromo]);
+
   const filteredParticipants = useMemo(() => {
     const list: any[] = data?.participants || [];
     const q = search.trim().toLowerCase();
-    if (!q) return list;
-    return list.filter(
-      (p) =>
-        p.phoneE164.toLowerCase().includes(q) ||
-        p.phoneMasked.toLowerCase().includes(q) ||
-        p.customerName.toLowerCase().includes(q)
-    );
-  }, [data?.participants, search]);
+    return list.filter((p) => {
+      if (participantFilter === 'qualifying' && !isQualifyingParticipant(p)) return false;
+      if (participantFilter === 'below_threshold' && !isBelowThresholdInPromo(p)) return false;
+      if (
+        participantFilter === 'with_tickets' &&
+        (!p.isRegistered || p.isExcludedStaff || (p.tickets || 0) < 1)
+      ) {
+        return false;
+      }
+      if (participantFilter === 'all_registered' && (!p.isRegistered || p.isExcludedStaff)) {
+        return false;
+      }
+      if (participantFilter === 'staff' && !p.isExcludedStaff) return false;
+
+      if (!q) return true;
+      return (
+        String(p.phoneE164 || '')
+          .toLowerCase()
+          .includes(q) ||
+        String(p.rawPhone || '')
+          .toLowerCase()
+          .includes(q) ||
+        String(p.phoneMasked || '')
+          .toLowerCase()
+          .includes(q) ||
+        String(p.customerName || '')
+          .toLowerCase()
+          .includes(q) ||
+        String(p.email || '')
+          .toLowerCase()
+          .includes(q)
+      );
+    });
+  }, [data?.participants, search, participantFilter, isQualifyingParticipant, isBelowThresholdInPromo]);
 
   const activeDraw = useMemo(
     () => (data?.draws || []).find((d: any) => d.status === 'done') || null,
@@ -289,7 +355,10 @@ export function Ps5AdminManager() {
               {campaign?.minOrderEur} €) ·{' '}
               <strong>{campaign?.stickersPerTicket} стикеров = 1 билет</strong> · Порог PS5:{' '}
               <strong>{campaign?.ps5UnlockTickets} билетов</strong> (ниже —{' '}
-              {campaign?.fallbackVoucherCount} × {campaign?.fallbackVoucherAmountEur} €)
+              {campaign?.fallbackVoucherCount} × {campaign?.fallbackVoucherAmountEur} €) ·{' '}
+              <span className="font-bold text-indigo-700">
+                Только зарегистрированные юзеры сайта (без гостей и Lieferando)
+              </span>
             </p>
           </div>
 
@@ -456,7 +525,7 @@ export function Ps5AdminManager() {
           { key: 'stats', label: 'Статистика и прогресс', icon: Sparkles },
           {
             key: 'participants',
-            label: `Участники (${data?.participants?.length ?? 0})`,
+            label: `Участники в акции (${stats?.totalParticipants ?? 0} из ${stats?.totalRegisteredUsers ?? 0} зарег.)`,
             icon: Users,
           },
           {
@@ -538,49 +607,316 @@ export function Ps5AdminManager() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-xl border bg-white p-5 shadow-sm">
-              <div className="text-xs font-bold uppercase text-gray-500">Участников (без сотр.)</div>
-              <div className="mt-2 text-3xl font-extrabold text-gray-900">
-                {stats.totalParticipants}
+              <div className="text-xs font-bold uppercase text-gray-500">
+                Купили по условиям акции
+              </div>
+              <div className="mt-2 flex items-baseline gap-2">
+                <span className="text-3xl font-extrabold text-gray-900">
+                  {stats.totalParticipants}
+                </span>
+                <span className="text-sm font-bold text-gray-500">
+                  из {stats.totalRegisteredUsers ?? 0} зарег.
+                </span>
               </div>
               <div className="mt-1 text-xs text-gray-500">
-                С ≥ 1 билетом: <strong>{stats.participantsWithTicket}</strong>
+                Подтв.: <strong>{stats.confirmedQualifyingUsers ?? 0}</strong> · С ≥ 1 бил.:{' '}
+                <strong>{stats.participantsWithTicket}</strong>
               </div>
             </div>
 
             <div className="rounded-xl border bg-white p-5 shadow-sm">
-              <div className="text-xs font-bold uppercase text-gray-500">Выдано стикеров</div>
+              <div className="text-xs font-bold uppercase text-gray-500">
+                Заказы по условиям (≥ {campaign?.minOrderEur ?? 30} €)
+              </div>
+              <div className="mt-2 text-2xl font-extrabold text-gray-900 sm:text-3xl">
+                {stats.promoOrdersCount} зак. · {Number(stats.promoEligibleRevenueEur || 0).toFixed(2)} €
+              </div>
+              <div className="mt-1 text-xs text-gray-500">
+                В доставке: <strong>{stats.promoPendingOrdersCount ?? 0}</strong> зак. · Заказывали
+                &lt;{campaign?.minOrderEur ?? 30}€:{' '}
+                <strong>{stats.registeredBelowThresholdOnly ?? 0}</strong> юз.
+              </div>
+            </div>
+
+            <div className="rounded-xl border bg-white p-5 shadow-sm">
+              <div className="text-xs font-bold uppercase text-gray-500">
+                Стикеры с момента включения
+              </div>
               <div className="mt-2 text-3xl font-extrabold text-gray-900">
                 {stats.totalConfirmedStickers}
               </div>
               <div className="mt-1 text-xs text-gray-500">
-                Ожидают доставки (pending): <strong>{stats.totalPendingStickers}</strong>
-              </div>
-            </div>
-
-            <div className="rounded-xl border bg-white p-5 shadow-sm">
-              <div className="text-xs font-bold uppercase text-gray-500">
-                Средний чек (акция vs база 3 нед.)
-              </div>
-              <div className="mt-2 text-3xl font-extrabold text-gray-900">
-                {stats.promoAvgCheckEur.toFixed(2)} €
-              </div>
-              <div className="mt-1 text-xs text-gray-500">
-                База до акции: <strong>{stats.baselineAvgCheckEur.toFixed(2)} €</strong>
-              </div>
-            </div>
-
-            <div className="rounded-xl border bg-white p-5 shadow-sm">
-              <div className="text-xs font-bold uppercase text-gray-500">
-                Заказов в день / Утешит. купон
-              </div>
-              <div className="mt-2 text-3xl font-extrabold text-gray-900">
-                {stats.promoOrdersPerDay} / дн.
-              </div>
-              <div className="mt-1 text-xs text-gray-500">
-                База: {stats.baselineOrdersPerDay}/дн. · С ≥3 стик.:{' '}
+                В доставке (pending): <strong>{stats.totalPendingStickers}</strong> · На −10% (≥3):{' '}
                 <strong>{stats.participantsConsolationEligible}</strong>
               </div>
             </div>
+
+            <div className="rounded-xl border bg-white p-5 shadow-sm">
+              <div className="text-xs font-bold uppercase text-gray-500">
+                Средний чек во время акции
+              </div>
+              <div className="mt-2 text-3xl font-extrabold text-gray-900">
+                {stats.hasPromoStarted && stats.promoAvgCheckEur > 0
+                  ? `${stats.promoAvgCheckEur.toFixed(2)} €`
+                  : '—'}
+              </div>
+              <div className="mt-1 text-xs text-gray-500">
+                До акции (3 нед.): <strong>{stats.baselineAvgCheckEur.toFixed(2)} €</strong> ·{' '}
+                {stats.hasPromoStarted
+                  ? `${stats.promoOrdersPerDay} зак./дн.`
+                  : 'отсчёт после запуска'}
+              </div>
+            </div>
+          </div>
+
+          {/* Таблица покупок зарегистрированных пользователей СТРОГО за время активной акции */}
+          <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
+            <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-extrabold text-gray-900 sm:text-lg">
+                  Покупки зарегистрированных пользователей за время акции (с момента включения)
+                </h2>
+                <p className="mt-0.5 text-xs text-gray-500">
+                  {!stats.hasPromoStarted ? (
+                    <span>
+                      Акция ещё не запущена: прошлые заказы и старые баллы <code>Treuepunkte</code>{' '}
+                      <strong>не учитываются</strong>. Стикеры и покупки начнут считаться строго с
+                      момента нажатия <strong>«Запустить акцию»</strong>.
+                    </span>
+                  ) : (
+                    <span>
+                      Отсчёт с момента включения:{' '}
+                      <strong>
+                        {new Date(campaign.startsAt).toLocaleString('de-DE', {
+                          day: '2-digit',
+                          month: '2-digit',
+                          year: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </strong>
+                      . Засчитываются только заказы зарегистрированных пользователей на{' '}
+                      <strong>dumbospizza.de</strong> от{' '}
+                      <strong>{campaign?.minOrderEur ?? 30} €</strong> чистыми товарами (без гостей
+                      и Lieferando).
+                    </span>
+                  )}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRevealPhones((v) => !v)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50"
+                >
+                  {revealPhones ? (
+                    <>
+                      <EyeOff className="h-3.5 w-3.5" /> Скрыть телефоны
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="h-3.5 w-3.5" /> Показать телефоны
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTab('participants')}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-orange-700"
+                >
+                  <Users className="h-3.5 w-3.5" /> Управление участниками →
+                </button>
+              </div>
+            </div>
+
+            <div className="mb-4 flex flex-wrap gap-1.5">
+              {[
+                {
+                  key: 'qualifying',
+                  label: `Купили по условиям ≥ ${campaign?.minOrderEur ?? 30} € (${participantCounts.qualifying})`,
+                },
+                {
+                  key: 'below_threshold',
+                  label: `Покупали в акцию, но < ${campaign?.minOrderEur ?? 30} € (${participantCounts.belowThreshold})`,
+                },
+                {
+                  key: 'all_registered',
+                  label: `Вся база зарег. аккаунтов — справочно (${participantCounts.registeredCustomers})`,
+                },
+              ].map((m) => (
+                <button
+                  key={m.key}
+                  type="button"
+                  onClick={() => setStatsTableMode(m.key as any)}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                    statsTableMode === m.key
+                      ? 'bg-orange-600 text-white shadow-sm'
+                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            {(() => {
+              const allList: any[] = data?.participants || [];
+              const rows =
+                statsTableMode === 'qualifying'
+                  ? allList.filter(isQualifyingParticipant)
+                  : statsTableMode === 'below_threshold'
+                    ? allList.filter(isBelowThresholdInPromo)
+                    : allList.filter((p) => p.isRegistered && !p.isExcludedStaff);
+
+              return (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b bg-gray-50 text-xs uppercase text-gray-500">
+                      <tr>
+                        <th className="px-3 py-2.5">Зарег. пользователь</th>
+                        <th className="px-3 py-2.5">Телефон</th>
+                        <th className="px-3 py-2.5">
+                          Покупки по условиям (≥ {campaign?.minOrderEur ?? 30} €)
+                        </th>
+                        <th className="px-3 py-2.5">
+                          Заказы в акцию &lt; {campaign?.minOrderEur ?? 30} €
+                        </th>
+                        <th className="px-3 py-2.5">Стикеры PS5</th>
+                        <th className="px-3 py-2.5">Билеты / Купоны</th>
+                        {statsTableMode === 'all_registered' && (
+                          <th className="px-3 py-2.5 text-gray-400">
+                            До/вне акции (не идёт в PS5)
+                          </th>
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {rows.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={statsTableMode === 'all_registered' ? 7 : 6}
+                            className="px-4 py-10 text-center text-sm text-gray-500"
+                          >
+                            {statsTableMode === 'qualifying' ? (
+                              <div className="mx-auto max-w-xl space-y-1">
+                                <div className="font-bold text-gray-800">
+                                  Пока 0 из {stats.totalRegisteredUsers ?? 0} зарегистрированных
+                                  пользователей совершили покупки по условиям с момента включения
+                                  акции
+                                </div>
+                                <div className="text-xs text-gray-500">
+                                  Как только акция включена и зарегистрированный клиент оформляет на{' '}
+                                  <strong>dumbospizza.de</strong> заказ от{' '}
+                                  <strong>{campaign?.minOrderEur ?? 30} €</strong> чистыми товарами
+                                  — он сразу появляется в этом списке.
+                                </div>
+                              </div>
+                            ) : statsTableMode === 'below_threshold' ? (
+                              <span>
+                                За время активной акции нет заказов от зарегистрированных
+                                пользователей ниже порога {campaign?.minOrderEur ?? 30} €.
+                              </span>
+                            ) : (
+                              <span>На сайте пока нет зарегистрированных клиентов.</span>
+                            )}
+                          </td>
+                        </tr>
+                      ) : (
+                        rows.slice(0, 15).map((p: any) => {
+                          const perTicket = campaign?.stickersPerTicket || 15;
+                          const inCard = (p.confirmedStickers || 0) % perTicket;
+                          const pct =
+                            p.tickets > 0 && inCard === 0
+                              ? 100
+                              : Math.min(100, Math.round((inCard / Math.max(1, perTicket)) * 100));
+                          return (
+                            <tr key={p.userId || p.phoneE164}>
+                              <td className="px-3 py-2.5">
+                                <div className="font-bold text-gray-900">{p.customerName}</div>
+                                <div className="text-xs text-gray-500">{p.email || '—'}</div>
+                              </td>
+                              <td className="px-3 py-2.5 font-mono text-xs font-semibold text-gray-700">
+                                {revealPhones ? p.rawPhone || p.phoneE164 : p.phoneMasked}
+                              </td>
+                              <td className="px-3 py-2.5 text-xs">
+                                {(p.ordersCount || 0) > 0 || (p.pendingOrdersCount || 0) > 0 ? (
+                                  <div>
+                                    <span className="font-extrabold text-emerald-800">
+                                      {p.ordersCount} зак. ·{' '}
+                                      {Number(p.eligibleRevenueEur || 0).toFixed(2)} €
+                                    </span>
+                                    {(p.pendingOrdersCount || 0) > 0 && (
+                                      <div className="text-[11px] font-semibold text-amber-700">
+                                        +{p.pendingOrdersCount} в доставке (
+                                        {Number(p.pendingEligibleRevenueEur || 0).toFixed(2)} €)
+                                      </div>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <span className="text-gray-400">0 зак.</span>
+                                )}
+                              </td>
+                              <td className="px-3 py-2.5 text-xs">
+                                {(p.promoNonQualifyingOrdersCount || 0) > 0 ? (
+                                  <span className="rounded bg-amber-50 px-2 py-0.5 font-semibold text-amber-900 ring-1 ring-amber-200/80">
+                                    {p.promoNonQualifyingOrdersCount} зак. (без стикера)
+                                  </span>
+                                ) : (
+                                  <span className="text-gray-400">0</span>
+                                )}
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <div className="flex items-center gap-2">
+                                  <span className="font-extrabold text-gray-900">
+                                    {p.confirmedStickers} / {perTicket}
+                                  </span>
+                                  {p.pendingStickers > 0 && (
+                                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-800">
+                                      +{p.pendingStickers} ожид.
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-gray-100">
+                                  <div
+                                    className="h-full rounded-full bg-orange-500"
+                                    style={{ width: `${pct}%` }}
+                                  />
+                                </div>
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span
+                                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
+                                      p.tickets > 0
+                                        ? 'bg-emerald-100 text-emerald-800'
+                                        : 'bg-gray-100 text-gray-600'
+                                    }`}
+                                  >
+                                    <Ticket className="h-3 w-3" /> {p.tickets} бил.
+                                  </span>
+                                  {p.issuedCouponsCount > 0 && (
+                                    <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700">
+                                      {p.issuedCouponsCount} куп.
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+                              {statsTableMode === 'all_registered' && (
+                                <td className="px-3 py-2.5 text-xs text-gray-400">
+                                  {p.totalSiteOrdersCount ?? 0} зак. ·{' '}
+                                  {Number(p.totalSiteSpentEur || 0).toFixed(2)} € · Treue:{' '}
+                                  {Number(p.loyaltyPoints || 0).toFixed(2)} €
+                                </td>
+                              )}
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}
@@ -711,13 +1047,51 @@ export function Ps5AdminManager() {
           </div>
 
           <div className="rounded-2xl border bg-white p-5 shadow-sm">
+            <div className="mb-3 flex flex-wrap gap-1.5">
+              {[
+                {
+                  key: 'qualifying',
+                  label: `Купили по условиям ≥ ${campaign?.minOrderEur ?? 30} € (${participantCounts.qualifying})`,
+                },
+                {
+                  key: 'below_threshold',
+                  label: `Покупали в акцию, но < ${campaign?.minOrderEur ?? 30} € (${participantCounts.belowThreshold})`,
+                },
+                {
+                  key: 'with_tickets',
+                  label: `С билетами ≥1 (${participantCounts.withTickets})`,
+                },
+                {
+                  key: 'all_registered',
+                  label: `Вся база зарег. аккаунтов (${participantCounts.registeredCustomers})`,
+                },
+                {
+                  key: 'staff',
+                  label: `Сотрудники (${participantCounts.staff})`,
+                },
+              ].map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  onClick={() => setParticipantFilter(f.key as any)}
+                  className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                    participantFilter === f.key
+                      ? 'bg-orange-600 text-white shadow-sm'
+                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <input
                 type="search"
-                placeholder="Поиск по телефону или имени…"
+                placeholder="Поиск по имени, email или телефону…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full max-w-xs rounded-lg border px-3 py-2 text-sm"
+                className="w-full max-w-sm rounded-lg border px-3 py-2 text-sm"
               />
               <div className="flex flex-wrap items-center gap-2">
                 <button
@@ -738,25 +1112,35 @@ export function Ps5AdminManager() {
                 <button
                   type="button"
                   onClick={() =>
-                    downloadCsv('ps5-teilnehmer.csv', [
+                    downloadCsv('dumbos-ps5-promo-participants.csv', [
                       [
-                        'Телефон',
                         'Имя',
-                        'Стикеры (подтв.)',
-                        'Стикеры (ожид.)',
-                        'Билеты',
-                        'Заказов в акции',
-                        'Чистая сумма товаров (€)',
+                        'Email',
+                        'Телефон',
+                        'Заказов по условиям акции (подтв.)',
+                        'Чистая сумма по условиям (€)',
+                        'Заказов по условиям (в доставке)',
+                        'Заказов в акцию < 30€ (без стикера)',
+                        'Стикеры PS5 (подтв.)',
+                        'Стикеры PS5 (ожид.)',
+                        'Билеты PS5',
+                        'Купонов выдано',
+                        'Всего заказов до/вне акции (справочно)',
                         'Сотрудник',
                       ],
                       ...filteredParticipants.map((p) => [
-                        revealPhones ? p.phoneE164 : p.phoneMasked,
-                        p.customerName,
-                        String(p.confirmedStickers),
-                        String(p.pendingStickers),
-                        String(p.tickets),
-                        String(p.ordersCount),
-                        p.eligibleRevenueEur.toFixed(2),
+                        p.customerName || '',
+                        p.email || '',
+                        revealPhones ? p.rawPhone || p.phoneE164 : p.phoneMasked,
+                        String(p.ordersCount ?? 0),
+                        Number(p.eligibleRevenueEur || 0).toFixed(2),
+                        String(p.pendingOrdersCount ?? 0),
+                        String(p.promoNonQualifyingOrdersCount ?? 0),
+                        String(p.confirmedStickers ?? 0),
+                        String(p.pendingStickers ?? 0),
+                        String(p.tickets ?? 0),
+                        String(p.issuedCouponsCount ?? 0),
+                        String(p.totalSiteOrdersCount ?? 0),
                         p.isExcludedStaff ? 'Да' : 'Нет',
                       ]),
                     ])
@@ -772,74 +1156,181 @@ export function Ps5AdminManager() {
               <table className="w-full text-left text-sm">
                 <thead className="border-b bg-gray-50 text-xs uppercase text-gray-500">
                   <tr>
+                    <th className="px-3 py-2.5">Пользователь / Email</th>
                     <th className="px-3 py-2.5">Телефон</th>
-                    <th className="px-3 py-2.5">Имя</th>
-                    <th className="px-3 py-2.5">Стикеры</th>
-                    <th className="px-3 py-2.5">Билеты</th>
-                    <th className="px-3 py-2.5">Заказов</th>
-                    <th className="px-3 py-2.5">Сумма товаров</th>
-                    <th className="px-3 py-2.5">Статус / Сотрудник</th>
+                    <th className="px-3 py-2.5">
+                      Покупки по условиям (≥ {campaign?.minOrderEur ?? 30} €)
+                    </th>
+                    <th className="px-3 py-2.5">
+                      Заказы в акцию &lt; {campaign?.minOrderEur ?? 30} €
+                    </th>
+                    <th className="px-3 py-2.5">Стикеры PS5</th>
+                    <th className="px-3 py-2.5">Билеты / Купоны</th>
+                    <th className="px-3 py-2.5">Действия</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
                   {filteredParticipants.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="px-3 py-8 text-center text-gray-500">
-                        Пока нет участников со стикерами
+                      <td colSpan={7} className="px-3 py-10 text-center text-gray-500">
+                        {participantFilter === 'qualifying'
+                          ? `С момента включения акции пока 0 из ${stats?.totalRegisteredUsers ?? 0} зарегистрированных пользователей сделали покупки по условиям (от ${campaign?.minOrderEur ?? 30} € на сайте)`
+                          : 'По выбранному фильтру пользователей не найдено'}
                       </td>
                     </tr>
                   ) : (
-                    filteredParticipants.map((p) => (
-                      <tr
-                        key={p.phoneE164}
-                        className={p.isExcludedStaff ? 'bg-red-50/40 text-gray-400' : ''}
-                      >
-                        <td className="px-3 py-2.5 font-mono text-xs font-semibold">
-                          {revealPhones ? p.phoneE164 : p.phoneMasked}
-                        </td>
-                        <td className="px-3 py-2.5">{p.customerName}</td>
-                        <td className="px-3 py-2.5 font-bold">
-                          {p.confirmedStickers}
-                          {p.pendingStickers > 0 && (
-                            <span className="ml-1 text-xs font-normal text-gray-500">
-                              (+{p.pendingStickers} ожид.)
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-extrabold text-orange-800">
-                            <Ticket className="h-3 w-3" /> {p.tickets}
-                          </span>
-                        </td>
-                        <td className="px-3 py-2.5">{p.ordersCount}</td>
-                        <td className="px-3 py-2.5">{p.eligibleRevenueEur.toFixed(2)} €</td>
-                        <td className="px-3 py-2.5">
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() =>
-                              postAction(
-                                {
-                                  action: 'toggle_staff',
-                                  phone: p.phoneE164,
-                                  excluded: !p.isExcludedStaff,
-                                },
-                                p.isExcludedStaff
-                                  ? 'Участник возвращён в акцию'
-                                  : 'Номер помечен как сотрудник и исключён из розыгрыша'
-                              )
-                            }
-                            className={`rounded-lg px-2.5 py-1 text-xs font-bold ${
-                              p.isExcludedStaff
-                                ? 'bg-red-100 text-red-800 hover:bg-red-200'
-                                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                            }`}
-                          >
-                            {p.isExcludedStaff ? 'Сотрудник (исключён)' : 'Пометить сотрудником'}
-                          </button>
-                        </td>
-                      </tr>
-                    ))
+                    filteredParticipants.map((p) => {
+                      const hasValidE164 = String(p.phoneE164 || '').startsWith('+');
+                      const perTicket = campaign?.stickersPerTicket || 15;
+                      const inCard = (p.confirmedStickers || 0) % perTicket;
+                      const pct =
+                        p.tickets > 0 && inCard === 0
+                          ? 100
+                          : Math.min(100, Math.round((inCard / Math.max(1, perTicket)) * 100));
+
+                      return (
+                        <tr
+                          key={p.userId || p.phoneE164}
+                          className={p.isExcludedStaff ? 'bg-red-50/40 text-gray-400' : ''}
+                        >
+                          <td className="px-3 py-2.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-bold text-gray-900">{p.customerName}</span>
+                              {p.isRegistered ? (
+                                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-700 ring-1 ring-emerald-200">
+                                  Аккаунт
+                                </span>
+                              ) : (
+                                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 ring-1 ring-amber-200">
+                                  Без аккаунта
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs text-gray-500">
+                              {p.email || '—'}
+                              {participantFilter === 'all_registered' &&
+                                (p.totalSiteOrdersCount || 0) > 0 && (
+                                  <span className="text-gray-400">
+                                    {' '}
+                                    · до/вне акции: {p.totalSiteOrdersCount} зак.
+                                  </span>
+                                )}
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 font-mono text-xs font-semibold">
+                            {hasValidE164
+                              ? revealPhones
+                                ? p.rawPhone || p.phoneE164
+                                : p.phoneMasked
+                              : 'Нет валидного телефона'}
+                          </td>
+                          <td className="px-3 py-2.5 text-xs">
+                            {(p.ordersCount || 0) > 0 || (p.pendingOrdersCount || 0) > 0 ? (
+                              <div>
+                                <div className="font-extrabold text-emerald-800">
+                                  {p.ordersCount ?? 0} зак. ·{' '}
+                                  {Number(p.eligibleRevenueEur || 0).toFixed(2)} €
+                                </div>
+                                {(p.pendingOrdersCount || 0) > 0 && (
+                                  <div className="text-[11px] font-semibold text-amber-700">
+                                    +{p.pendingOrdersCount} в доставке (
+                                    {Number(p.pendingEligibleRevenueEur || 0).toFixed(2)} €)
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-gray-400">0 зак.</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 text-xs">
+                            {(p.promoNonQualifyingOrdersCount || 0) > 0 ? (
+                              <span className="rounded bg-amber-50 px-2 py-0.5 font-semibold text-amber-900 ring-1 ring-amber-200/80">
+                                {p.promoNonQualifyingOrdersCount} зак. (&lt;{' '}
+                                {campaign?.minOrderEur ?? 30} €)
+                              </span>
+                            ) : (
+                              <span className="text-gray-400">0</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <div className="font-bold text-gray-900">
+                              {p.confirmedStickers} / {perTicket}
+                              {p.pendingStickers > 0 && (
+                                <span className="ml-1.5 text-xs font-semibold text-amber-700">
+                                  (+{p.pendingStickers} ожид.)
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-gray-100">
+                              <div
+                                className="h-full rounded-full bg-orange-500"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
+                                  p.tickets > 0
+                                    ? 'bg-orange-100 text-orange-800'
+                                    : 'bg-gray-100 text-gray-600'
+                                }`}
+                              >
+                                <Ticket className="h-3 w-3" /> {p.tickets}
+                              </span>
+                              {p.issuedCouponsCount > 0 && (
+                                <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700">
+                                  {p.issuedCouponsCount} куп.
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5">
+                            {hasValidE164 ? (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setAdjPhone(p.phoneE164);
+                                    setAdjName(p.customerName || '');
+                                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                                  }}
+                                  className="rounded-lg border border-orange-200 bg-orange-50 px-2.5 py-1 text-xs font-bold text-orange-800 hover:bg-orange-100"
+                                >
+                                  ± Стикер
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    postAction(
+                                      {
+                                        action: 'toggle_staff',
+                                        phone: p.phoneE164,
+                                        excluded: !p.isExcludedStaff,
+                                      },
+                                      p.isExcludedStaff
+                                        ? 'Пользователь возвращён в акцию'
+                                        : 'Номер помечен как сотрудник и исключён из розыгрыша'
+                                    )
+                                  }
+                                  className={`rounded-lg px-2.5 py-1 text-xs font-bold ${
+                                    p.isExcludedStaff
+                                      ? 'bg-red-100 text-red-800 hover:bg-red-200'
+                                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                                  }`}
+                                >
+                                  {p.isExcludedStaff ? 'Сотрудник' : 'В сотр.'}
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-gray-400">Нужен телефон в профиле</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>

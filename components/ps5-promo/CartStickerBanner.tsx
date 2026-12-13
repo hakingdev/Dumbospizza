@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { UserCheck } from 'lucide-react';
 import { formatEuro } from '../../lib/format-euro';
 import { computeCartStickerPreview } from '../../lib/ps5-promo/rules';
 import { usePs5PromoStatus } from '../../lib/ps5-promo/use-ps5-status';
@@ -23,7 +24,6 @@ export function CartStickerBanner({
 }: CartStickerBannerProps) {
   const { status } = usePs5PromoStatus();
 
-  // Плашка в корзине и чекауте видна ТОЛЬКО когда акция включена в админке и идёт приём заказов.
   if (!status || !status.isAcceptingOrdersNow) return null;
   if (merchandiseSubtotal <= 0) return null;
 
@@ -45,6 +45,41 @@ export function CartStickerBanner({
       stickersPerTicket: status.campaign.stickersPerTicket,
     },
   });
+
+  // Гость (не авторизован в Mein Konto) -> мотивируем зарегистрироваться / войти перед оплатой!
+  if (!status.isAuthenticated) {
+    return (
+      <div
+        data-testid="ps5-cart-sticker-banner"
+        className="rounded-xl border border-indigo-200 bg-indigo-50/90 p-3 text-xs leading-snug text-indigo-950 sm:text-sm"
+      >
+        <div className="flex items-start gap-2">
+          <UserCheck className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
+          <div>
+            <p className="font-bold">
+              🎮 PS5-Gewinnspiel: Nur für registrierte Kunden!
+            </p>
+            <p className="mt-0.5 text-xs text-indigo-900">
+              {preview.stickersEarned > 0 ? (
+                <>
+                  Dein Warenkorb qualifiziert sich für{' '}
+                  <strong>{preview.stickersEarned} PS5-Sticker</strong> —{' '}
+                </>
+              ) : (
+                <>
+                  Ab {formatEuro(status.campaign.minOrderEur)} Warenwert sammelst du PS5-Sticker —{' '}
+                </>
+              )}
+              <Link href="/account" className="font-extrabold text-indigo-700 underline">
+                jetzt kurz anmelden oder kostenlos registrieren
+              </Link>
+              , damit die Sticker deinem Konto gutgeschrieben werden!
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

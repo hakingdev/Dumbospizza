@@ -22,7 +22,7 @@ export function Ps5HomeBanner() {
                 Gewinnspiel · bis 31.01.2027
               </span>
               <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-slate-200">
-                Nur auf dumbospizza.de · Kein Lieferando · Ab 18 J.
+                Nur für registrierte Kunden auf dumbospizza.de · Kein Lieferando · Ab 18 J.
               </span>
             </div>
 
@@ -31,8 +31,9 @@ export function Ps5HomeBanner() {
             </h2>
 
             <p className="text-sm leading-relaxed text-slate-200 sm:text-base">
-              Exklusiv bei Direktbestellung auf <strong>dumbospizza.de</strong> (Lieferando-Käufe
-              werden nicht berücksichtigt): Für jede vollen{' '}
+              Exklusiv für <strong>registrierte Nutzer („Mein Konto“)</strong> bei Direktbestellung
+              auf <strong>dumbospizza.de</strong> (Gastbestellungen &amp; Lieferando-Käufe werden
+              nicht berücksichtigt): Für jede vollen{' '}
               <strong>{campaign.eurPerSticker} € Netto-Warenwert</strong> (ab{' '}
               {campaign.minOrderEur} € Bestellwert) bekommst du <strong>1 Sticker</strong>.{' '}
               <strong>{campaign.stickersPerTicket} Sticker = 1 Los</strong>.{' '}

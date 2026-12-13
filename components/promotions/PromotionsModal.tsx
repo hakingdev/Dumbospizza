@@ -186,7 +186,7 @@ export default function PromotionsModal() {
                   Winter-Gewinnspiel
                 </span>
                 <span className="rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-semibold text-slate-100 ring-1 ring-white/20 backdrop-blur-md">
-                  Nur auf dumbospizza.de · Ab 18 J.
+                  Nur für registrierte Nutzer auf dumbospizza.de · Ab 18 J.
                 </span>
                 {isPreviewMode && (
                   <span className="rounded-full bg-amber-400 px-2.5 py-1 text-[11px] font-extrabold text-slate-950">
@@ -252,8 +252,8 @@ export default function PromotionsModal() {
                 </strong>
                 !{' '}
                 <span className="text-rose-300 font-semibold">
-                  Gilt nur für Website-Bestellungen auf dumbospizza.de (Lieferando-Käufe zählen
-                  nicht).
+                  Gilt nur für registrierte Kunden (Mein Konto) auf dumbospizza.de — Gast- und
+                  Lieferando-Käufe zählen nicht.
                 </span>
               </div>
 
@@ -284,9 +284,10 @@ export default function PromotionsModal() {
               </div>
 
               <p className="text-center text-[10px] leading-relaxed text-slate-400">
-                Nur für Bestellungen über dumbospizza.de (Lieferando ausgeschlossen · Netto-Warenwert
-                ohne Liefergebühr/Pfand) · Ziehung am 01.02.2027 · Veranstalter: Weisses Haus GmbH
-                (steht in keiner Verbindung zu Sony Interactive Entertainment Inc.) ·{' '}
+                Nur für registrierte Nutzer auf dumbospizza.de (Lieferando &amp; Gastbestellungen
+                ausgeschlossen · Netto-Warenwert ohne Liefergebühr/Pfand) · Ziehung am 01.02.2027 ·
+                Veranstalter: Weisses Haus GmbH (steht in keiner Verbindung zu Sony Interactive
+                Entertainment Inc.) ·{' '}
                 <Link
                   href="/teilnahmebedingungen-ps5"
                   onClick={close}

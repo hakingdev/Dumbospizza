@@ -53,6 +53,12 @@ export const NAV_MAIN: AdminNavItem[] = [
     icon: 'M4 20V10 M10 20V4 M16 20v-7 M22 20H2',
   },
   {
+    key: 'customers',
+    label: 'Клиенты',
+    href: `${ADMIN_V2_BASE}/customers`,
+    icon: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z M22 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75',
+  },
+  {
     key: 'marketing',
     label: 'Маркетинг',
     href: `${ADMIN_V2_BASE}/marketing`,
@@ -99,7 +105,16 @@ export const MOBILE_TABS: { key: string; label: string }[] = [
 ];
 
 /** Разделы, живущие в мобильном «Ещё» (bottom sheet). */
-export const MOBILE_MORE_KEYS = ['venue', 'reviews', 'marketing', 'push', 'settings', 'help', 'news'];
+export const MOBILE_MORE_KEYS = [
+  'venue',
+  'reviews',
+  'customers',
+  'marketing',
+  'push',
+  'settings',
+  'help',
+  'news',
+];
 
 /** Активный раздел по pathname (включая зеркала экранов на /dev-admin-preview). */
 export function activeNavKey(pathname: string): string {
