@@ -40,10 +40,7 @@ export function OrderStickerNotice({ order }: { order: any }) {
   if (!hasRecordedStickers && !serverData.isAcceptingOrdersNow) return null;
 
   const eligibleEur = computeEligibleOrderAmountEur(order);
-  const clientFallbackStickers =
-    eligibleEur >= serverData.minOrderEur
-      ? Math.floor(eligibleEur / serverData.eurPerSticker)
-      : 0;
+  const clientFallbackStickers = eligibleEur >= serverData.minOrderEur ? 1 : 0;
   const count = serverData.orderStickers?.stickers ?? clientFallbackStickers;
   if (count <= 0) return null;
 

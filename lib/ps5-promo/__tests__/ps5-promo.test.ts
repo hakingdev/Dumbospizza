@@ -48,14 +48,15 @@ describe('PS5 Promo — Phone E.164 normalization', () => {
 describe('PS5 Promo — Eligible amount & sticker thresholds (Section 8)', () => {
   const cfg = getDefaultPs5CampaignConfig();
 
-  it('applies exact 30 € step boundaries without float errors', () => {
+  it('awards strictly 1 base sticker per qualifying order >= 30 € regardless of order size (60 €, 90 €, 150 €)', () => {
     const cases: Array<[number, number]> = [
       [29.99, 0],
       [30.0, 1],
       [59.99, 1],
-      [60.0, 2],
-      [89.99, 2],
-      [90.0, 3],
+      [60.0, 1],
+      [89.99, 1],
+      [90.0, 1],
+      [150.0, 1],
     ];
     for (const [amount, expected] of cases) {
       const res = computeOrderStickers({
@@ -68,7 +69,7 @@ describe('PS5 Promo — Eligible amount & sticker thresholds (Section 8)', () =>
   });
 
   it('subtracts coupons, 2+1/BOGO promo discounts, and redeemed loyalty points', () => {
-    // 70 € - 10% (7 €) = 63 € -> 2 stickers
+    // 70 € - 10% (7 €) = 63 € (>= 30 €) -> strictly 1 sticker per order
     const e1 = computeEligibleOrderAmountEur({
       subtotal: 70,
       discount: { amount: 7 },
@@ -78,7 +79,7 @@ describe('PS5 Promo — Eligible amount & sticker thresholds (Section 8)', () =>
     expect(
       computeOrderStickers({ eligibleAmountEur: e1, isFirstOrderEver: false, config: cfg })
         .totalStickers
-    ).toBe(2);
+    ).toBe(1);
 
     // 35 € - 20% (7 €) = 28 € -> 0 stickers
     const e2 = computeEligibleOrderAmountEur({
@@ -272,11 +273,11 @@ describe('PS5 Promo — Dates (14.12.2026 – 28.02.2027 Berlin), threshold, tic
     expect(p1.missingToFirstStickerEur).toBe(8);
 
     const p2 = computeCartStickerPreview({
-      eligibleAmountEur: 52,
+      eligibleAmountEur: 92,
       currentConfirmedStickers: 14,
     });
     expect(p2.stickersEarned).toBe(1);
-    expect(p2.missingToNextStickerEur).toBe(8);
+    expect(p2.missingToNextStickerEur).toBe(0);
     expect(p2.completesTicketWithCurrentBalance).toBe(true);
   });
 });

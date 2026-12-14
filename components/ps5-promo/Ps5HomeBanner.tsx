@@ -33,9 +33,9 @@ export function Ps5HomeBanner() {
             <p className="text-sm leading-relaxed text-slate-200 sm:text-base">
               Exklusiv für <strong>registrierte Nutzer („Mein Konto“)</strong> bei Direktbestellung
               auf <strong>dumbospizza.de</strong> (Gastbestellungen &amp; Lieferando-Käufe werden
-              nicht berücksichtigt): Für jede vollen{' '}
-              <strong>{campaign.eurPerSticker} € Netto-Warenwert</strong> (ab{' '}
-              {campaign.minOrderEur} € Bestellwert) bekommst du <strong>1 Sticker</strong>.{' '}
+              nicht berücksichtigt): Pro Bestellung ab{' '}
+              <strong>{campaign.minOrderEur} € Netto-Warenwert</strong> bekommst du{' '}
+              <strong>1 Sticker</strong> (1 Bestellung = 1 Sticker).{' '}
               <strong>{campaign.stickersPerTicket} Sticker = 1 Los</strong>.{' '}
               <span className="text-amber-300">
                 *Ab {campaign.ps5UnlockTickets} gemeinsam gesammelten Losen verlosen wir 1 ×{' '}

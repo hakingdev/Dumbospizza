@@ -396,8 +396,7 @@ export function Ps5AdminManager() {
               )}
             </div>
             <p className="mt-1.5 text-sm text-gray-600">
-              Правило: <strong>1 стикер за каждые {campaign?.eurPerSticker} €</strong> (от{' '}
-              {campaign?.minOrderEur} €) ·{' '}
+              Правило: <strong>1 заказ от {campaign?.minOrderEur} € = 1 стикер</strong> ·{' '}
               <strong>{campaign?.stickersPerTicket} стикеров = 1 билет</strong> · Порог PS5:{' '}
               <strong>{campaign?.ps5UnlockTickets} билетов</strong> (ниже —{' '}
               {campaign?.fallbackVoucherCount} × {campaign?.fallbackVoucherAmountEur} €) ·{' '}
@@ -1879,28 +1878,22 @@ export function Ps5AdminManager() {
 
             <div>
               <label className="block text-xs font-bold text-gray-700">
-                Мин. чистая сумма заказа (€)
+                Мин. чистая сумма заказа для 1 стикера (€)
               </label>
               <input
                 type="number"
                 min={1}
                 step="0.01"
                 value={form.minOrderEur}
-                onChange={(e) => setForm({ ...form, minOrderEur: Number(e.target.value) })}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  setForm({ ...form, minOrderEur: val, eurPerSticker: val });
+                }}
                 className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
               />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-gray-700">Шаг за 1 стикер (€)</label>
-              <input
-                type="number"
-                min={1}
-                step="0.01"
-                value={form.eurPerSticker}
-                onChange={(e) => setForm({ ...form, eurPerSticker: Number(e.target.value) })}
-                className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
-              />
+              <p className="mt-1 text-[11px] text-gray-500">
+                1 заказ ≥ этой суммы = строго 1 базовый стикер (независимо от суммы чека выше порога).
+              </p>
             </div>
 
             <div>

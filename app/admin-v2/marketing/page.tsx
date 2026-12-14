@@ -450,7 +450,7 @@ export default function MarketingPage() {
                     </span>
                   </div>
                   <p className="m-0 mt-1 text-sm leading-5 text-gray-600">
-                    1 стикер за каждые {ps5Campaign?.eurPerSticker ?? 30} € ·{' '}
+                    1 заказ от {ps5Campaign?.minOrderEur ?? 30} € = 1 стикер ·{' '}
                     {ps5Campaign?.stickersPerTicket ?? 15} стикеров = 1 билет · порог PS5:{' '}
                     {ps5Campaign?.ps5UnlockTickets ?? 15} билетов · только зарег. юзеры сайта
                   </p>

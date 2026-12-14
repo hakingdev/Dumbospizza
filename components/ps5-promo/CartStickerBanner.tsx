@@ -62,18 +62,18 @@ export function CartStickerBanner({
             <p className="mt-0.5 text-xs text-indigo-900">
               {preview.stickersEarned > 0 ? (
                 <>
-                  Dein Warenkorb qualifiziert sich für{' '}
-                  <strong>{preview.stickersEarned} PS5-Sticker</strong> —{' '}
+                  Dein Warenkorb qualifiziert sich für <strong>1 PS5-Sticker</strong> —{' '}
                 </>
               ) : (
                 <>
-                  Ab {formatEuro(status.campaign.minOrderEur)} Warenwert sammelst du PS5-Sticker —{' '}
+                  Pro Bestellung ab {formatEuro(status.campaign.minOrderEur)} Warenwert erhältst du{' '}
+                  <strong>1 PS5-Sticker</strong> —{' '}
                 </>
               )}
               <Link href="/account" className="font-extrabold text-indigo-700 underline">
                 jetzt kurz anmelden oder kostenlos registrieren
               </Link>
-              , damit die Sticker deinem Konto gutgeschrieben werden!
+              , damit der Sticker deinem Konto gutgeschrieben wird!
             </p>
           </div>
         </div>
@@ -102,9 +102,8 @@ export function CartStickerBanner({
         </p>
       ) : preview.completesTicketWithCurrentBalance ? (
         <p>
-          🎉 Mit dieser Bestellung bekommst du <strong>{preview.stickersEarned} Sticker</strong> und
-          deine {status.campaign.stickersPerTicket}er-Karte wird voll — <strong>+1 Los</strong> für
-          die{' '}
+          🎉 Mit dieser Bestellung bekommst du <strong>1 Sticker</strong> und deine{' '}
+          {status.campaign.stickersPerTicket}er-Karte wird voll — <strong>+1 Los</strong> für die{' '}
           <Link href="/aktion-ps5" className="font-bold underline">
             PS5-Verlosung*
           </Link>
@@ -112,12 +111,11 @@ export function CartStickerBanner({
         </p>
       ) : (
         <p>
-          🎮 Diese Bestellung bringt dir <strong>{preview.stickersEarned} Sticker</strong> für die{' '}
+          🎮 Diese Bestellung bringt dir <strong>1 Sticker</strong> für die{' '}
           <Link href="/aktion-ps5" className="font-bold underline">
             PS5-Verlosung*
-          </Link>
-          . Noch <strong>{formatEuro(preview.missingToNextStickerEur)}</strong> bis zum nächsten
-          Sticker!
+          </Link>{' '}
+          (1 Bestellung ab {formatEuro(status.campaign.minOrderEur)} = 1 Sticker)!
         </p>
       )}
     </div>

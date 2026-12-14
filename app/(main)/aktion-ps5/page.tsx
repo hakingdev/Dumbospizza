@@ -81,9 +81,10 @@ export default function AktionPs5Page() {
               <p className="text-sm leading-relaxed text-slate-200 sm:text-base">
                 Exklusiv für <strong>registrierte Nutzer („Mein Konto“)</strong> bei
                 Direktbestellung über unsere Website <strong>dumbospizza.de</strong> (Lieferung
-                &amp; Selbstabholung): Für jede vollen{' '}
-                <strong>{campaign?.eurPerSticker ?? 30} € Netto-Warenwert</strong> bekommst du{' '}
-                <strong>1 Sticker</strong>.{' '}
+                &amp; Selbstabholung): Pro Bestellung ab{' '}
+                <strong>{campaign?.minOrderEur ?? 30} € Netto-Warenwert</strong> bekommst du{' '}
+                <strong>1 Sticker</strong> (1 Bestellung ab {campaign?.minOrderEur ?? 30} € = 1
+                Sticker).{' '}
                 <strong>{campaign?.stickersPerTicket ?? 15} Sticker = 1 Gewinnlos</strong>!{' '}
                 <span className="font-semibold text-rose-300">
                   Hinweis: Gastbestellungen ohne Konto sowie Käufe über Lieferando werden nicht
@@ -259,7 +260,8 @@ export default function AktionPs5Page() {
               <p className="mt-1 text-xs leading-relaxed text-gray-600">
                 Melde dich in <strong>„Mein Konto“</strong> an und bestelle auf{' '}
                 <strong>dumbospizza.de</strong> (keine Gast- oder Lieferando-Bestellungen): Pro
-                vollen 30,00 € Netto-Warenwert gibt’s 1 Sticker (+1 Neukunden-Bonus ab 30 €)!
+                Bestellung ab {campaign?.minOrderEur ?? 30},00 € Netto-Warenwert gibt’s{' '}
+                <strong>1 Sticker</strong> (+1 Neukunden-Bonus bei deiner 1. Bestellung ab 30 €)!
               </p>
             </div>
 
@@ -300,21 +302,21 @@ export default function AktionPs5Page() {
             </div>
           </div>
 
-          {/* Мини-калькулятор */}
+          {/* Мини-памятка начисления */}
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-xs sm:text-sm">
             <div className="flex items-center gap-2 font-bold text-gray-800">
               <Sparkles className="h-4 w-4 text-orange-500" />
-              Sticker-Rechner (Netto-Warenwert nach Rabatten):
+              Sticker-Regel (Netto-Warenwert nach Rabatten):
             </div>
             <div className="flex flex-wrap gap-2 font-semibold text-gray-700">
               <span className="rounded-lg bg-white px-3 py-1 ring-1 ring-gray-200">
-                30,00 € = <strong>1 Sticker</strong>
+                Unter 30,00 € = <strong>0 Sticker</strong>
               </span>
               <span className="rounded-lg bg-white px-3 py-1 ring-1 ring-gray-200">
-                60,00 € = <strong>2 Sticker</strong>
+                1 Bestellung ab 30,00 € (auch 60 € / 90 €) = <strong>1 Sticker</strong>
               </span>
               <span className="rounded-lg bg-white px-3 py-1 ring-1 ring-gray-200">
-                90,00 € = <strong>3 Sticker</strong>
+                15 Bestellungen ab 30,00 € = <strong>15 Sticker = 1 Los</strong>
               </span>
               <span className="rounded-lg bg-emerald-50 px-3 py-1 text-emerald-800 ring-1 ring-emerald-200">
                 1. Bestellung überhaupt (ab 30 €) = <strong>+1 Bonus-Sticker</strong>

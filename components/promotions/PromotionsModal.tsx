@@ -285,7 +285,8 @@ export default function PromotionsModal() {
 
               <p className="text-center text-[10px] leading-relaxed text-slate-400">
                 Nur für registrierte Nutzer auf dumbospizza.de (Lieferando &amp; Gastbestellungen
-                ausgeschlossen · Netto-Warenwert ohne Liefergebühr/Pfand) · Sammelzeitraum bis
+                ausgeschlossen · 1 Sticker pro Bestellung ab {ps5Promo.campaign.minOrderEur} €
+                Netto-Warenwert ohne Liefergebühr/Pfand) · Sammelzeitraum bis
                 28.02.2027 · Ziehung am 01.03.2027 ·
                 Veranstalter: Weisses Haus GmbH (steht in keiner Verbindung zu Sony Interactive
                 Entertainment Inc.) ·{' '}

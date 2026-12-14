@@ -28,7 +28,7 @@
 | Крайний срок завершения/выдачи заказов | **01.03.2027, 17:30** (Europe/Berlin) |
 | Розыгрыш (`draw_at`) | **01.03.2027, 18:00** (Europe/Berlin, понедельник) |
 | Каналы и типы заказов | **ТОЛЬКО зарегистрированные пользователи (`Mein Konto`) на официальном сайте `dumbospizza.de`** (доставка и самовывоз); **гостевые заказы без аккаунта и покупки через Lieferando НЕ учитываются** |
-| Шаг начисления | **1 наклейка за каждые полные 30,00 €** чистой стоимости товаров (30–59,99 € = 1; 60–89,99 € = 2; от 90 € = 3 и т. д.) |
+| Начисление за заказ | **1 заказ от 30,00 € = строго 1 наклейка** чистой стоимости товаров (независимо от того, заказ на 30 €, 60 € или 90 €) |
 | Минимальная сумма товаров для наклеек | **30,00 €** (после всех скидок, купонов и списанных баллов; без доставки, Pfand, чаевых и доплаты до минималки) |
 | Карточка | **15 наклеек = 1 билет (Los)** |
 | Лимит билетов на участника | Без ограничений (30 наклеек = 2 билета, 45 = 3 и т. д.) |
@@ -42,7 +42,7 @@
 ## 2. Правила начисления
 
 1. **База расчёта (чистая стоимость товаров)** = стоимость товаров в заказе **после** вычета всех скидок, акций (включая 2+1 / BOGO), промокодов/купонов и списанных баллов `Treueprogramm`. В базу расчёта **не входят**: плата за доставку (`Liefergebühr`), залог за тару (`Pfand`), чаевые (`Trinkgeld`) и доплата до минимальной суммы заказа (`Mindermengenzuschlag`).
-2. **Формула:** если чистая сумма товаров `< 30,00 €` → `0` наклеек; иначе `floor(чистая_сумма / 30)`.
+2. **Формула:** если чистая сумма товаров `< 30,00 €` → `0` наклеек; если `≥ 30,00 €` → строго **`1` базовая наклейка за заказ** (независимо от того, 30 € или 90 € в одном чеке).
 3. **Статусы наклеек:**
    - при финализации заказа (для оплаты при получении — сразу, для онлайн-оплаты — после оплаты) создаётся запись в статусе `pending` («ожидаются», серые клетки);
    - когда заказ переходит в статус **`completed`** (доставлен курьером или выдан при самовывозе), наклейки становятся **`confirmed`** (цветные клетки и идут в зачёт билетов и общей шкалы);
@@ -115,7 +115,7 @@ coupons (расширение существующей таблицы)
 ### 5.1 Баннер и попап на главной
 
 - **Заголовок:** `Sticker sammeln & gemeinsam die PS5* freischalten!`
-- **Подзаголовок:** `Ab 30 € Warenwert: pro vollen 30 € = 1 Sticker · 15 Sticker = 1 Los. *Ab 15 gesammelten Community-Losen verlosen wir eine Sony PlayStation 5 Digital Edition – darunter 4 × 25 € Dumbos-Pizza-Gutscheine!`
+- **Подзаголовок:** `Pro Bestellung ab 30 € Netto-Warenwert = 1 Sticker (1 Bestellung = 1 Sticker) · 15 Sticker = 1 Los. *Ab 15 gesammelten Community-Losen verlosen wir eine Sony PlayStation 5 Digital Edition – darunter 4 × 25 € Dumbos-Pizza-Gutscheine!`
 - **Живая шкала прогресса:** `X von 15 Losen gesammelt — noch Y Lose bis zur PS5!` (после достижения 15 билетов: `PS5 freigeschaltet! Jedes weitere Los erhöht deine Gewinnchance!`)
 - **Кнопки:** `So funktioniert’s & meine Sticker` → `/aktion-ps5`, ссылка `Teilnahmebedingungen` → `/teilnahmebedingungen-ps5`.
 
@@ -131,7 +131,7 @@ coupons (расширение существующей таблицы)
 
 - Живая плашка над кнопкой оформления (считает чистую сумму товаров после скидок/купонов/баллов, без доставки и доплаты до минималки):
   - `< 30 €`: `Noch X € Warenwert bis 30,00 € — dann sicherst du dir 1 PS5-Aktions-Sticker!`
-  - `≥ 30 €`: `Diese Bestellung bringt dir N Sticker für das PS5-Gewinnspiel! (Noch X € bis zum nächsten Sticker)`
+  - `≥ 30 €`: `Diese Bestellung bringt dir 1 Sticker für die PS5-Verlosung! (1 Bestellung ab 30,00 € = 1 Sticker)`
 
 ### 5.4 После заказа и Личный кабинет (`Mein Konto`)
 
@@ -185,7 +185,7 @@ Teilnahmeberechtigt sind ausschließlich natürliche Personen, die zum Zeitpunkt
 
 1. Die Teilnahme erfolgt automatisch über die bei der Bestellung angegebene Telefonnummer (normalisiert im internationalen Rufnummernformat); ein registriertes Kundenkonto ist nicht erforderlich.
 2. **Ausschließlich über die Website dumbospizza.de (kein Lieferando):** Teilnahmeberechtigt sind **ausschließlich Direktbestellungen** (Lieferung und Selbstabholung), die direkt über unsere offizielle Website **dumbospizza.de** aufgegeben werden. **Käufe und Bestellungen über Lieferando sowie über sonstige Drittplattformen, Lieferportale oder externe Kanäle werden nicht berücksichtigt** und berechtigen nicht zum Erhalt von Stickern. Eine nachträgliche Anrechnung von Lieferando-Bestellungen ist ausgeschlossen.
-3. Voraussetzung für den Erhalt von Stickern ist ein **Netto-Warenwert von mindestens 30,00 €** in einer Bestellung. Für **jede vollen 30,00 € anrechenbaren Warenwert** erhält der Teilnehmer **1 virtuellen Sticker** (Beispiel: 29,99 € = 0 Sticker; 30,00 € bis 59,99 € = 1 Sticker; 60,00 € bis 89,99 € = 2 Sticker; ab 90,00 € = 3 Sticker usw.). Ein Aufsplitten oder Zusammenrechnen von Restbeträgen über mehrere Bestellungen hinweg findet nicht statt.
+3. Voraussetzung für den Erhalt eines Stickers ist ein **anrechenbarer Netto-Warenwert von mindestens 30,00 €** in einer einzelnen Bestellung. **Pro qualifizierender Bestellung ab 30,00 € anrechenbarem Warenwert erhält der Teilnehmer genau 1 virtuellen Sticker** — unabhängig davon, wie hoch der Bestellwert über 30,00 € liegt (Beispiel: bis 29,99 € = 0 Sticker; ab 30,00 €, auch bei z. B. 60,00 € oder 90,00 € in einer Bestellung = 1 Sticker; ausgenommen hiervon ist lediglich der einmalige Neukunden-Bonus nach Ziffer 4.5). Ein Zusammenrechnen von Beträgen über mehrere Bestellungen hinweg findet nicht statt.
 4. **Berechnung des anrechenbaren Warenwerts:** Maßgeblich ist der tatsächliche Warenwert der Speisen und Getränke **nach Abzug** sämtlicher Rabatte, Aktionsvorteile (z. B. 2+1- oder BOGO-Aktionen), Gutscheine/Rabattcodes sowie eingelöster Treuepunkte. **Nicht** zum anrechenbaren Warenwert zählen Liefergebühren, Pfandbeträge, Trinkgelder sowie etwaige Mindermengenzuschläge.
 5. **Neukunden-Bonus:** Teilnehmer, unter deren Telefonnummer vor ihrer ersten qualifizierenden Aktionsbestellung noch nie eine abgeschlossene Bestellung bei Dumbos Pizza (außerhalb von Drittplattformen) erfasst wurde, erhalten einmalig bei ihrer **ersten qualifizierenden Bestellung mit einem anrechenbaren Warenwert ab 30,00 €** einen zusätzlichen **Bonus-Sticker (+1 Sticker)**. Bei Erstbestellungen unter 30,00 € anrechenbarem Warenwert wird kein Bonus-Sticker gewährt.
 6. **Gutschrift und Stornierung:** Bis zum Abschluss der Bestellung werden Sticker als „vormerkend / ausstehend“ angezeigt. Verbindlich gutgeschrieben („bestätigt“) werden Sticker erst, sobald die Bestellung vollständig ausgeliefert bzw. abgeholt und bezahlt wurde. Wird eine Bestellung ganz oder teilweise storniert, widerrufen oder rückabgewickelt, verfallen die hierfür vorgemerkten bzw. gutgeschriebenen Sticker entsprechend.
@@ -244,8 +244,8 @@ Es gilt das Recht der Bundesrepublik Deutschland. Der Rechtsweg im Hinblick auf 
 
 ## 8. Крайние случаи — обязательно покрыть автотестами
 
-- Чистая сумма товаров: `29,99 €` → `0` наклеек; `30,00 €` → `1`; `59,99 €` → `1`; `60,00 €` → `2`; `90,00 €` → `3`.
-- Скидки, купоны и баллы: `70 € − 10 % = 63 €` → `2` наклейки; `35 € − 20 % = 28 €` → `0`; `32 € − 5 баллов (5 €) = 27 €` → `0`. Акция 2+1 / BOGO: считается фактическая сумма после скидки.
+- Чистая сумма товаров: `29,99 €` → `0` наклеек; `30,00 €` → `1`; `59,99 €` → `1`; `60,00 €` → `1`; `90,00 €` → `1` (строго 1 базовая наклейка за 1 заказ ≥ 30 €).
+- Скидки, купоны и баллы: `70 € − 10 % = 63 €` → `1` наклейка; `35 € − 20 % = 28 €` → `0`; `32 € − 5 баллов (5 €) = 27 €` → `0`. Акция 2+1 / BOGO: считается фактическая сумма после скидки.
 - Доставка, Pfand и доплата до минималки (`min_order_surcharge`) не входят: товары `28 € + доставка 3 €` → `0` наклеек; товары `27 € + доплата 3 €` → `0` наклеек.
 - Доставка (`delivery`) и самовывоз (`pickup`), сайт (`website`) и приложение (`app`) от 30 € → засчитываются; `source = 'lieferando'` → `0` наклеек.
 - Статусы: заказ оформлен → `pending`; `completed` → `confirmed`; `completed` дважды → не задвоились; `completed` → `cancelled` → наклейки списаны.

@@ -129,13 +129,18 @@ export default function TeilnahmebedingungenPs5Page() {
                 Übertragung von Lieferando-Bestellungen ist ausgeschlossen.
               </li>
               <li>
-                Voraussetzung für den Erhalt von Stickern ist ein{' '}
+                Voraussetzung für den Erhalt eines Stickers ist ein{' '}
                 <strong>anrechenbarer Netto-Warenwert von mindestens 30,00 €</strong> in einer
-                Bestellung. Für <strong>jede vollen 30,00 € anrechenbaren Warenwert</strong> erhält
-                der Teilnehmer <strong>1 virtuellen Sticker</strong> (Beispiel: 29,99 € = 0 Sticker;
-                30,00 € bis 59,99 € = 1 Sticker; 60,00 € bis 89,99 € = 2 Sticker; ab 90,00 € = 3
-                Sticker usw.). Ein Aufsplitten oder Zusammenrechnen von Restbeträgen über mehrere
-                Bestellungen hinweg findet nicht statt.
+                einzelnen Bestellung.{' '}
+                <strong>
+                  Pro qualifizierender Bestellung ab 30,00 € anrechenbarem Warenwert erhält der
+                  Teilnehmer genau 1 virtuellen Sticker
+                </strong>{' '}
+                — unabhängig davon, wie hoch der Bestellwert über 30,00 € liegt (Beispiel: bis
+                29,99 € = 0 Sticker; ab 30,00 €, auch bei z. B. 60,00 € oder 90,00 € in einer
+                Bestellung = 1 Sticker; ausgenommen hiervon ist lediglich der einmalige
+                Neukunden-Bonus nach Ziffer 4.5). Ein Zusammenrechnen mehrerer Bestellungen unter
+                30,00 € über verschiedene Bestellungen hinweg findet nicht statt.
               </li>
               <li>
                 <strong>Berechnung des anrechenbaren Warenwerts:</strong> Maßgeblich ist der

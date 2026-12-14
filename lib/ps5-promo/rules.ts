@@ -207,7 +207,10 @@ export interface OrderStickerBreakdown {
 /**
  * Расчёт наклеек по заказу:
  *  - < minOrderEur (30,00 €) -> 0 наклеек и 0 бонусных;
- *  - >= minOrderEur -> floor(eligibleAmountEur / eurPerSticker) + (isFirstOrderEver ? firstOrderBonus : 0).
+ * Правило начисления:
+ *  - < minOrderEur (30,00 €) -> 0 наклеек (бонус первого заказа тоже НЕ срабатывает);
+ *  - >= minOrderEur -> строго 1 базовая наклейка за заказ (независимо от того, 30 € или 90 € в чеке)
+ *    + (isFirstOrderEver ? firstOrderBonus : 0).
  */
 export function computeOrderStickers(params: {
   eligibleAmountEur: number;
@@ -219,7 +222,6 @@ export function computeOrderStickers(params: {
 }): OrderStickerBreakdown {
   const eligibleCents = toCents(params.eligibleAmountEur);
   const minCents = Math.max(1, toCents(params.config.minOrderEur));
-  const stepCents = Math.max(1, toCents(params.config.eurPerSticker));
 
   if (eligibleCents < minCents) {
     return {
@@ -230,9 +232,10 @@ export function computeOrderStickers(params: {
     };
   }
 
-  const baseStickers = Math.floor(eligibleCents / stepCents);
+  // Строго 1 заказ от minOrderEur (30 €) = 1 базовый стикер (даже если чек 60 € или 90 €)
+  const baseStickers = 1;
   const bonusStickers =
-    baseStickers > 0 && params.isFirstOrderEver
+    params.isFirstOrderEver
       ? Math.max(0, Math.floor(params.config.firstOrderBonus))
       : 0;
 
@@ -265,7 +268,6 @@ export function computeCartStickerPreview(params: {
   };
   const eligibleCents = Math.max(0, toCents(params.eligibleAmountEur));
   const minCents = Math.max(1, toCents(cfg.minOrderEur));
-  const stepCents = Math.max(1, toCents(cfg.eurPerSticker));
   const perTicket = Math.max(1, Math.floor(cfg.stickersPerTicket));
 
   if (eligibleCents < minCents) {
@@ -278,10 +280,8 @@ export function computeCartStickerPreview(params: {
     };
   }
 
-  const stickersEarned = Math.floor(eligibleCents / stepCents);
-  const nextThresholdCents = (stickersEarned + 1) * stepCents;
-  const missingToNextStickerEur = Math.max(0, nextThresholdCents - eligibleCents) / 100;
-
+  // Строго 1 стикер за 1 заказ от minOrderEur (30 €)
+  const stickersEarned = 1;
   const before = Math.max(0, Math.floor(params.currentConfirmedStickers || 0));
   const ticketsBefore = Math.floor(before / perTicket);
   const ticketsAfter = Math.floor((before + stickersEarned) / perTicket);
@@ -290,7 +290,7 @@ export function computeCartStickerPreview(params: {
     eligibleAmountEur: eligibleCents / 100,
     stickersEarned,
     missingToFirstStickerEur: 0,
-    missingToNextStickerEur,
+    missingToNextStickerEur: 0,
     completesTicketWithCurrentBalance: ticketsAfter > ticketsBefore,
   };
 }
