@@ -19,11 +19,11 @@ export interface Ps5CampaignConfig {
   showInModal: boolean;
   /** 14.12.2026 00:00 Europe/Berlin = 2026-12-13T23:00:00.000Z */
   startsAt: Date;
-  /** 31.01.2027 23:59:59.999 Europe/Berlin = 2027-01-31T22:59:59.999Z */
+  /** 28.02.2027 23:59:59.999 Europe/Berlin = 2027-02-28T22:59:59.999Z */
   collectEndsAt: Date;
-  /** 01.02.2027 17:30 Europe/Berlin = 2027-02-01T16:30:00.000Z */
+  /** 01.03.2027 17:30 Europe/Berlin = 2027-03-01T16:30:00.000Z */
   completionCutoffAt: Date;
-  /** 01.02.2027 18:00 Europe/Berlin = 2027-02-01T17:00:00.000Z */
+  /** 01.03.2027 18:00 Europe/Berlin = 2027-03-01T17:00:00.000Z */
   drawAt: Date;
   ps5UnlockTickets: number;
   prizeTitle: string;
@@ -54,29 +54,29 @@ export function getDefaultPs5CampaignConfig(): Ps5CampaignConfig {
     // Выключена по умолчанию: владелец включает акцию вручную из админки в нужный момент.
     isActive: false,
     showInModal: true,
-    // Ордера принимаются с пн 14.12.2026 00:00 (CET, UTC+1) по вс 31.01.2027 23:59:59 (CET, UTC+1)
+    // Ордера принимаются с пн 14.12.2026 00:00 (CET, UTC+1) по вс 28.02.2027 23:59:59 (CET, UTC+1)
     startsAt: new Date('2026-12-13T23:00:00.000Z'),
-    collectEndsAt: new Date('2027-01-31T22:59:59.999Z'),
-    // Доставка / самовывоз должны завершиться до пн 01.02.2027 17:30 (CET, UTC+1)
-    completionCutoffAt: new Date('2027-02-01T16:30:00.000Z'),
-    // Прямой эфир / розыгрыш: пн 01.02.2027 18:00 (CET, UTC+1)
-    drawAt: new Date('2027-02-01T17:00:00.000Z'),
+    collectEndsAt: new Date('2027-02-28T22:59:59.999Z'),
+    // Доставка / самовывоз должны завершиться до пн 01.03.2027 17:30 (CET, UTC+1)
+    completionCutoffAt: new Date('2027-03-01T16:30:00.000Z'),
+    // Прямой эфир / розыгрыш: пн 01.03.2027 18:00 (CET, UTC+1)
+    drawAt: new Date('2027-03-01T17:00:00.000Z'),
     ps5UnlockTickets: 15,
     prizeTitle: 'Sony PlayStation 5 Digital Edition (Slim)',
     fallbackVoucherCount: 4,
     fallbackVoucherAmountEur: 25,
-    // 02.02.2027 00:00 CET .. 31.07.2027 23:59:59 CEST (UTC+2)
-    fallbackValidFrom: new Date('2027-02-01T23:00:00.000Z'),
-    fallbackValidTo: new Date('2027-07-31T21:59:59.999Z'),
+    // 02.03.2027 00:00 CET .. 31.08.2027 23:59:59 CEST (UTC+2)
+    fallbackValidFrom: new Date('2027-03-01T23:00:00.000Z'),
+    fallbackValidTo: new Date('2027-08-31T21:59:59.999Z'),
     eurPerSticker: 30,
     minOrderEur: 30,
     stickersPerTicket: 15,
     firstOrderBonus: 1,
     consolationMinStickers: 3,
     consolationDiscountPct: 10,
-    // 02.02.2027 00:00 CET .. 28.02.2027 23:59:59 CET
-    consolationValidFrom: new Date('2027-02-01T23:00:00.000Z'),
-    consolationValidTo: new Date('2027-02-28T22:59:59.999Z'),
+    // 02.03.2027 00:00 CET .. 31.03.2027 23:59:59 CEST (UTC+2)
+    consolationValidFrom: new Date('2027-03-01T23:00:00.000Z'),
+    consolationValidTo: new Date('2027-03-31T21:59:59.999Z'),
     instagramHandle: '',
     popupImageUrl: '/images/ps5-aktion-hero.jpg',
     popupImageIsSymbolbild: true,

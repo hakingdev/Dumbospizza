@@ -64,7 +64,7 @@ export default function TeilnahmebedingungenPs5Page() {
               <li>
                 <strong>Sammelzeitraum für Bestellungen:</strong> Montag,{' '}
                 <strong>14.12.2026, 00:00 Uhr</strong>, bis Sonntag,{' '}
-                <strong>31.01.2027, 23:59 Uhr</strong> (jeweils Ortszeit Europe/Berlin). Maßgeblich
+                <strong>28.02.2027, 23:59 Uhr</strong> (jeweils Ortszeit Europe/Berlin). Maßgeblich
                 für die Zuordnung zum Sammelzeitraum ist der Zeitpunkt des Bestelleingangs beim
                 Veranstalter.
               </li>
@@ -72,13 +72,13 @@ export default function TeilnahmebedingungenPs5Page() {
                 <strong>Abschlussfrist für Bestellungen (Vorbestellungen / Lieferungen):</strong>{' '}
                 Damit Sticker aus einer innerhalb des Sammelzeitraums aufgegebenen Bestellung an der
                 Verlosung teilnehmen, muss die Bestellung bis spätestens Montag,{' '}
-                <strong>01.02.2027, 17:30 Uhr</strong> (Europe/Berlin), vollständig abgeschlossen
+                <strong>01.03.2027, 17:30 Uhr</strong> (Europe/Berlin), vollständig abgeschlossen
                 (zugestellt bzw. im Restaurant abgeholt und bezahlt) sowie nicht storniert worden
                 sein.
               </li>
               <li>
                 <strong>Ziehung des Hauptgewinns:</strong> Montag,{' '}
-                <strong>01.02.2027, um 18:00 Uhr</strong> (Europe/Berlin).
+                <strong>01.03.2027, um 18:00 Uhr</strong> (Europe/Berlin).
               </li>
             </ul>
           </section>
@@ -194,7 +194,7 @@ export default function TeilnahmebedingungenPs5Page() {
               Unter allen gültigen Losen wird genau <strong>ein (1) Hauptgewinner</strong>{' '}
               ermittelt. Welcher Hauptgewinn zur Verlosung kommt, richtet sich transparent nach der
               Gesamtzahl aller von sämtlichen Teilnehmern gemeinsam bis zum Abschlussstichtag
-              (01.02.2027, 17:30 Uhr) gesammelten <strong>bestätigten Lose</strong>:
+              (01.03.2027, 17:30 Uhr) gesammelten <strong>bestätigten Lose</strong>:
             </p>
             <ul className="mt-2 list-disc space-y-2 pl-5">
               <li>
@@ -211,7 +211,7 @@ export default function TeilnahmebedingungenPs5Page() {
                 der vier 25,00-€-Gutscheine ist einmalig ausschließlich für eine Direktbestellung
                 über die Website <code>dumbospizza.de</code> (nicht über Lieferando) ab einem
                 anrechenbaren Mindestwarenwert von 25,00 € im Zeitraum vom{' '}
-                <strong>02.02.2027 bis zum 31.07.2027</strong> einlösbar, an die
+                <strong>02.03.2027 bis zum 31.08.2027</strong> einlösbar, an die
                 Gewinner-Telefonnummer gebunden und nicht mit anderen Rabattcodes kombinierbar; ein
                 etwaiger Restbetrag unter 25,00 € verfällt.
               </li>
@@ -238,7 +238,7 @@ export default function TeilnahmebedingungenPs5Page() {
             </h2>
             <ol className="mt-2 list-decimal space-y-2 pl-5">
               <li>
-                Vor der Ziehung am <strong>01.02.2027 um 18:00 Uhr</strong> wird die Liste aller
+                Vor der Ziehung am <strong>01.03.2027 um 18:00 Uhr</strong> wird die Liste aller
                 gültigen Lose unveränderbar mit fortlaufenden, anonymisierten Losnummern von{' '}
                 <strong>1 bis N</strong> geschlossen.
               </li>
@@ -287,10 +287,10 @@ export default function TeilnahmebedingungenPs5Page() {
               erhält als Trostpreis <strong>einen persönlichen Gutschein über 10 % Rabatt</strong>{' '}
               auf eine Bestellung ausschließlich über die Website <code>dumbospizza.de</code> (nicht
               gültig auf Lieferando; einlösbar vom{' '}
-              <strong>02.02.2027 bis einschließlich 28.02.2027</strong>, einmalig ab dem
+              <strong>02.03.2027 bis einschließlich 31.03.2027</strong>, einmalig ab dem
               regulären Mindestbestellwert, gebunden an die Teilnehmer-Telefonnummer, nicht mit
               anderen Rabattcodes kombinierbar, keine Barauszahlung). Der persönliche Gutscheincode
-              ist ab dem 02.02.2027 im eigenen Kundenkonto („Mein Konto“) sowie nach Anmeldung auf{' '}
+              ist ab dem 02.03.2027 im eigenen Kundenkonto („Mein Konto“) sowie nach Anmeldung auf{' '}
               <Link href="/aktion-ps5" className="text-primary-600 underline">
                 dumbospizza.de/aktion-ps5
               </Link>{' '}

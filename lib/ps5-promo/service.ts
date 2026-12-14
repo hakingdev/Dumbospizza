@@ -2333,7 +2333,7 @@ export async function issueConsolationCoupons(params: {
       for (const item of newlyCreated) {
         if (!consentedPhones.has(item.phoneE164)) continue;
         const body = composeSmsText(
-          `Dumbos Pizza: Danke fürs Mitmachen! Dein 10%-Trostpreis-Code: ${item.code} (gültig 02.02.-28.02.2027 auf dumbospizza.de)`
+          `Dumbos Pizza: Danke fürs Mitmachen! Dein 10%-Trostpreis-Code: ${item.code} (gültig 02.03.-31.03.2027 auf dumbospizza.de)`
         );
         const res = await sendSms(twilio, item.phoneE164, body);
         if (res.ok) {

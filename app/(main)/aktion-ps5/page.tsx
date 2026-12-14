@@ -67,7 +67,7 @@ export default function AktionPs5Page() {
             <div className="md:col-span-7 space-y-4">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="rounded-full bg-orange-500 px-3 py-1 text-xs font-extrabold uppercase tracking-wider">
-                  14.12.2026 – 31.01.2027
+                  14.12.2026 – 28.02.2027
                 </span>
                 <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-slate-200">
                   Nur für registrierte Kunden auf dumbospizza.de · Ab 18 J.
@@ -292,9 +292,9 @@ export default function AktionPs5Page() {
               <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-orange-600 text-sm font-extrabold text-white">
                 4
               </span>
-              <h3 className="mt-3 font-bold text-gray-900">Live-Ziehung am 01.02.2027</h3>
+              <h3 className="mt-3 font-bold text-gray-900">Live-Ziehung am 01.03.2027</h3>
               <p className="mt-1 text-xs leading-relaxed text-gray-600">
-                Am 01.02.2027 um 18:00 Uhr ziehen wir 1 Gewinner per Zufallsgenerator (random.org
+                Am 01.03.2027 um 18:00 Uhr ziehen wir 1 Gewinner per Zufallsgenerator (random.org
                 anhand anonymisierter Losnummern 1–N). Ab 3 Stickern gibt’s zudem 10 % Trostpreis!
               </p>
             </div>

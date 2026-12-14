@@ -19,7 +19,7 @@ export function Ps5HomeBanner() {
           <div className="md:col-span-7 space-y-4">
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-orange-500 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-white">
-                Gewinnspiel · bis 31.01.2027
+                Gewinnspiel · bis 28.02.2027
               </span>
               <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-slate-200">
                 Nur für registrierte Kunden auf dumbospizza.de · Kein Lieferando · Ab 18 J.

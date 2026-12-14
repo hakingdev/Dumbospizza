@@ -211,7 +211,7 @@ describe('PS5 Promo — Eligible amount & sticker thresholds (Section 8)', () =>
   });
 });
 
-describe('PS5 Promo — Dates (14.12.2026 – 31.01.2027 Berlin), threshold, ticket pool & cart preview', () => {
+describe('PS5 Promo — Dates (14.12.2026 – 28.02.2027 Berlin), threshold, ticket pool & cart preview', () => {
   const defaultInactiveCfg = getDefaultPs5CampaignConfig();
   const cfg = { ...defaultInactiveCfg, isActive: true };
 
@@ -226,15 +226,15 @@ describe('PS5 Promo — Dates (14.12.2026 – 31.01.2027 Berlin), threshold, tic
     expect(isOrderInCollectionWindow('2026-12-13T22:59:59.000Z', cfg)).toBe(false);
     // 14.12.2026 00:00 Berlin (23:00 UTC prev day) -> true
     expect(isOrderInCollectionWindow('2026-12-13T23:00:00.000Z', cfg)).toBe(true);
-    // 31.01.2027 23:50 Berlin (22:50 UTC) -> true
-    expect(isOrderInCollectionWindow('2027-01-31T22:50:00.000Z', cfg)).toBe(true);
-    // 01.02.2027 00:01 Berlin (23:01 UTC Jan 31) -> false
-    expect(isOrderInCollectionWindow('2027-01-31T23:01:00.000Z', cfg)).toBe(false);
+    // 28.02.2027 23:50 Berlin (22:50 UTC) -> true
+    expect(isOrderInCollectionWindow('2027-02-28T22:50:00.000Z', cfg)).toBe(true);
+    // 01.03.2027 00:01 Berlin (23:01 UTC Feb 28) -> false
+    expect(isOrderInCollectionWindow('2027-02-28T23:01:00.000Z', cfg)).toBe(false);
 
-    // Completion cutoff: 01.02.2027 17:30 Berlin (16:30 UTC)
-    expect(isCompletionBeforeCutoff('2027-02-01T12:00:00.000Z', cfg)).toBe(true);
-    expect(isCompletionBeforeCutoff('2027-02-01T16:30:00.000Z', cfg)).toBe(true);
-    expect(isCompletionBeforeCutoff('2027-02-01T16:30:01.000Z', cfg)).toBe(false);
+    // Completion cutoff: 01.03.2027 17:30 Berlin (16:30 UTC)
+    expect(isCompletionBeforeCutoff('2027-03-01T12:00:00.000Z', cfg)).toBe(true);
+    expect(isCompletionBeforeCutoff('2027-03-01T16:30:00.000Z', cfg)).toBe(true);
+    expect(isCompletionBeforeCutoff('2027-03-01T16:30:01.000Z', cfg)).toBe(false);
   });
 
   it('resolves PS5 vs 4x25€ vouchers at 15-ticket threshold and builds 1..N pool without staff', () => {

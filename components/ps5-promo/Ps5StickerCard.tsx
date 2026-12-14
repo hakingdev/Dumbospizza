@@ -110,7 +110,7 @@ export function Ps5StickerCard({ card }: { card: ParticipantCardView }) {
       {card.consolationEligible && card.personalCoupons.length === 0 && (
         <div className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 ring-1 ring-emerald-200">
           🎁 Du hast bereits mindestens 3 Sticker: Falls du den Hauptpreis nicht gewinnst, ist dir
-          der <strong>10-%-Trostpreis-Gutschein</strong> (einlösbar 02.02.–28.02.2027) sicher!
+          der <strong>10-%-Trostpreis-Gutschein</strong> (einlösbar 02.03.–31.03.2027) sicher!
         </div>
       )}
 

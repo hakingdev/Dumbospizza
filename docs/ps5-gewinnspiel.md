@@ -12,7 +12,7 @@
 
 За заказы от **30,00 €** (как на доставку, так и на самовывоз, через сайт, мобильное приложение или по телефону) клиент получает виртуальные наклейки и собирает их в карточку на **15 клеток** (сетка 3×5). Полная карточка (**15 наклеек**) = **1 лотерейный билет (Los)**.
 
-**01.02.2027 в 18:00** среди всех подтверждённых билетов разыгрывается **один победитель** главного приза. Какой именно приз разыгрывается, зависит от общего числа билетов, собранных всеми участниками вместе:
+**01.03.2027 в 18:00** среди всех подтверждённых билетов разыгрывается **один победитель** главного приза. Какой именно приз разыгрывается, зависит от общего числа билетов, собранных всеми участниками вместе:
 
 - **15 билетов и больше** → разыгрываем **Sony PlayStation 5 Digital Edition**;
 - **меньше 15 билетов** → разыгрываем набор ваучеров Dumbos Pizza на **100 €** в виде **4 персональных купонов по 25 €** (`4 × 25 €`).
@@ -24,9 +24,9 @@
 | **Параметр** | **Значение** |
 | --- | --- |
 | Начало сбора наклеек (`starts_at`) | **14.12.2026, 00:00** (Europe/Berlin, понедельник) |
-| Конец приёма заказов в акцию (`collect_ends_at`) | **31.01.2027, 23:59** (Europe/Berlin, воскресенье) |
-| Крайний срок завершения/выдачи заказов | **01.02.2027, 17:30** (Europe/Berlin) |
-| Розыгрыш (`draw_at`) | **01.02.2027, 18:00** (Europe/Berlin, понедельник) |
+| Конец приёма заказов в акцию (`collect_ends_at`) | **28.02.2027, 23:59** (Europe/Berlin, воскресенье) |
+| Крайний срок завершения/выдачи заказов | **01.03.2027, 17:30** (Europe/Berlin) |
+| Розыгрыш (`draw_at`) | **01.03.2027, 18:00** (Europe/Berlin, понедельник) |
 | Каналы и типы заказов | **ТОЛЬКО зарегистрированные пользователи (`Mein Konto`) на официальном сайте `dumbospizza.de`** (доставка и самовывоз); **гостевые заказы без аккаунта и покупки через Lieferando НЕ учитываются** |
 | Шаг начисления | **1 наклейка за каждые полные 30,00 €** чистой стоимости товаров (30–59,99 € = 1; 60–89,99 € = 2; от 90 € = 3 и т. д.) |
 | Минимальная сумма товаров для наклеек | **30,00 €** (после всех скидок, купонов и списанных баллов; без доставки, Pfand, чаевых и доплаты до минималки) |
@@ -35,9 +35,9 @@
 | Бонус за первый заказ | **+1 наклейка** единоразово за первый в истории заказ по этому номеру телефона (только если сам заказ ≥ 30,00 €) |
 | Общий порог разблокировки PS5 (`ps5_unlock_tickets`) | **15 подтверждённых билетов** суммарно у всех участников |
 | Главный приз при пороге ≥ 15 билетов | **Sony PlayStation 5 Digital Edition (Slim)** (1 консоль + 1 контроллер DualSense) |
-| Главный приз при пороге < 15 билетов | **4 персональных купона Dumbos Pizza по 25 €** (суммарно 100 €, каждый на 1 заказ от 25 €, действуют **02.02.2027 – 31.07.2027**) |
+| Главный приз при пороге < 15 билетов | **4 персональных купона Dumbos Pizza по 25 €** (суммарно 100 €, каждый на 1 заказ от 25 €, действуют **02.03.2027 – 31.08.2027**) |
 | Способ выбора победителя | **1 победитель** по обезличенным номерам билетов `1 … N` через **random.org** в прямом эфире (или встроенный крипто-ГСЧ `crypto.randomInt`) |
-| Утешительный приз (`Trostpreis`) | Участникам с **≥ 3 подтверждёнными наклейками** без главного выигрыша: персональный купон **−10 %** на один заказ, действует **02.02.2027 – 28.02.2027** |
+| Утешительный приз (`Trostpreis`) | Участникам с **≥ 3 подтверждёнными наклейками** без главного выигрыша: персональный купон **−10 %** на один заказ, действует **02.03.2027 – 31.03.2027** |
 
 ## 2. Правила начисления
 
@@ -47,7 +47,7 @@
    - при финализации заказа (для оплаты при получении — сразу, для онлайн-оплаты — после оплаты) создаётся запись в статусе `pending` («ожидаются», серые клетки);
    - когда заказ переходит в статус **`completed`** (доставлен курьером или выдан при самовывозе), наклейки становятся **`confirmed`** (цветные клетки и идут в зачёт билетов и общей шкалы);
    - если заказ переходит в статус **`cancelled`**, `pending`-наклейки аннулируются, а по уже `confirmed`-наклейкам пишется компенсирующая строка с отрицательной `delta`.
-4. **Окно заказов:** учитываются заказы, **созданные** с `14.12.2026 00:00` по `31.01.2027 23:59` (`Europe/Berlin`) и фактически завершённые (`completed`) до `01.02.2027 17:30` (`Europe/Berlin`). Предзаказы на время после розыгрыша в тираж не попадают.
+4. **Окно заказов:** учитываются заказы, **созданные** с `14.12.2026 00:00` по `28.02.2027 23:59` (`Europe/Berlin`) и фактически завершённые (`completed`) до `01.03.2027 17:30` (`Europe/Berlin`). Предзаказы на время после розыгрыша в тираж не попадают.
 5. **ТОЛЬКО сайт `dumbospizza.de` (Lieferando исключён):** участвуют исключительно заказы с официального сайта (`source = 'website'`). Покупки через **Lieferando** и любые сторонние платформы/каналы не учитываются и стикеры за них не начисляются.
 6. **Бонус +1 за первый заказ:** начисляется максимум 1 раз на нормализованный номер `phone_e164` за всю кампанию, только если у этого номера не было ни одного `completed`-заказа (вне Lieferando) до текущего квалифицирующего заказа **и** чистая стоимость товаров текущего заказа составляет **не менее 30,00 €**.
 7. **Сотрудники исключены:** пользователи с `role IN ('admin', 'staff')`, а также номера телефонов, помеченные флагом «Сотрудник» в разделе участников акции в админке, не получают наклеек и исключаются из розыгрыша.
@@ -103,7 +103,7 @@ coupons (расширение существующей таблицы)
 Попап на главной странице разрешён в Германии при соблюдении трёх обязательных правил:
 
 1. **Прозрачность условия порога (Blickfangwerbung, §§ 5, 5a UWG):**
-   - Прямо на первом экране попапа (без скролла) крупно указываются: порог **15 билетов** для разблокировки PS5, альтернативный приз **4 × 25 € (100 €)** ниже порога, минимальная сумма товаров **ab 30 €**, живая шкала `X von 15 Losen`, возраст `Ab 18 J.`, срок `14.12.2026 – 31.01.2027` и прямая ссылка на `/teilnahmebedingungen-ps5`.
+   - Прямо на первом экране попапа (без скролла) крупно указываются: порог **15 билетов** для разблокировки PS5, альтернативный приз **4 × 25 € (100 €)** ниже порога, минимальная сумма товаров **ab 30 €**, живая шкала `X von 15 Losen`, возраст `Ab 18 J.`, срок `14.12.2026 – 28.02.2027` и прямая ссылка на `/teilnahmebedingungen-ps5`.
    - На изображении должна быть именно **PS5 Digital Edition** (без дисковода, с 1 геймпадом), а не PS5 Pro или бандл с играми.
 2. **Авторское право на изображение (UrhG):**
    - Запрещено использовать чужие продуктовые фото с сайта Sony, Amazon, MediaMarkt или Google Images.
@@ -121,7 +121,7 @@ coupons (расширение существующей таблицы)
 
 ### 5.2 Страница акции `/aktion-ps5`
 
-- Общая шкала **«PS5 freischalten»** (считает только `confirmed`-билеты) + обратный отсчёт до `31.01.2027, 23:59`.
+- Общая шкала **«PS5 freischalten»** (считает только `confirmed`-билеты) + обратный отсчёт до `28.02.2027, 23:59`.
 - Виртуальная карточка на **15 клеток (3×5)**: цветные — подтверждённые наклейки, серые пунктирные — ожидаемые (`pending` по текущим заказам).
 - Проверка карточки гостем без регистрации: ввод **номера телефона + номера любого своего заказа** (`orderNumber`) для защиты от перебора чужих номеров + серверный `rateLimit`. Авторизованный клиент видит свою карточку сразу.
 - Приватность: при проверке карточки отображаются только количество наклеек, количество билетов и (после розыгрыша) персональные коды призовых/утешительных купонов — **без ФИО, адреса и состава заказов**.
@@ -152,10 +152,10 @@ coupons (расширение существующей таблицы)
    - **Два режима выбора победителя:**
      - **Режим `random.org` (для прямого эфира):** на экране показывается диапазон `От 1 до N`, админ в эфире генерирует число на `random.org`, вводит выпавший номер билета и комментарий/ссылку эфира → система определяет владельца билета и фиксирует неизменяемый протокол;
      - **Режим встроенного крипто-ГСЧ:** сервер выбирает билет через `crypto.randomInt(1, N + 1)`.
-   - Если приз — `4 × 25 €`: автоматически создаются 4 персональных одноразовых купона по `25 €` (привязаны к `phone_e164` победителя, мин. заказ `25 €`, срок `02.02.2027 – 31.07.2027`).
+   - Если приз — `4 × 25 €`: автоматически создаются 4 персональных одноразовых купона по `25 €` (привязаны к `phone_e164` победителя, мин. заказ `25 €`, срок `02.03.2027 – 31.08.2027`).
    - Презентационный экран для стрима: крупно выигрышный номер билета `Los #…` (без утечки телефона и адреса в эфир).
    - Кнопка «Перевыбрать победителя» с обязательной причиной (например, не вышел на связь за 14 дней); предыдущий розыгрыш остаётся в истории со статусом `redrawn`.
-6. **Утешительные купоны (`−10 %`):** кнопка массового выпуска персональных одноразовых купонов `−10 %` (`02.02.2027 – 28.02.2027`) для всех участников с `≥ 3` наклейками без главного выигрыша. Все коды сразу отображаются у клиентов на `/aktion-ps5` и в `Mein Konto`, а клиентам с SMS-согласием опционально отправляется SMS.
+6. **Утешительные купоны (`−10 %`):** кнопка массового выпуска персональных одноразовых купонов `−10 %` (`02.03.2027 – 31.03.2027`) для всех участников с `≥ 3` наклейками без главного выигрыша. Все коды сразу отображаются у клиентов на `/aktion-ps5` и в `Mein Konto`, а клиентам с SMS-согласием опционально отправляется SMS.
 
 ## 7. Юридически выверенные правила на немецком (`/teilnahmebedingungen-ps5`)
 
@@ -173,9 +173,9 @@ Dieses Gewinnspiel steht in keiner Verbindung zu **Sony Interactive Entertainmen
 
 **2. Aktionszeitraum**
 
-- **Sammelzeitraum für Bestellungen:** Montag, **14.12.2026, 00:00 Uhr**, bis Sonntag, **31.01.2027, 23:59 Uhr** (jeweils Ortszeit `Europe/Berlin`). Maßgeblich für die Zuordnung zum Sammelzeitraum ist der Zeitpunkt des Bestelleingangs beim Veranstalter.
-- **Abschlussfrist für Bestellungen (Vorbestellungen / Lieferungen):** Damit Sticker aus einer innerhalb des Sammelzeitraums aufgegebenen Bestellung an der Verlosung teilnehmen, muss die Bestellung bis spätestens Montag, **01.02.2027, 17:30 Uhr** (`Europe/Berlin`), vollständig abgeschlossen (zugestellt bzw. im Restaurant abgeholt und bezahlt) sowie nicht storniert worden sein.
-- **Ziehung des Gewinners:** Montag, **01.02.2027, um 18:00 Uhr** (`Europe/Berlin`).
+- **Sammelzeitraum für Bestellungen:** Montag, **14.12.2026, 00:00 Uhr**, bis Sonntag, **28.02.2027, 23:59 Uhr** (jeweils Ortszeit `Europe/Berlin`). Maßgeblich für die Zuordnung zum Sammelzeitraum ist der Zeitpunkt des Bestelleingangs beim Veranstalter.
+- **Abschlussfrist für Bestellungen (Vorbestellungen / Lieferungen):** Damit Sticker aus einer innerhalb des Sammelzeitraums aufgegebenen Bestellung an der Verlosung teilnehmen, muss die Bestellung bis spätestens Montag, **01.03.2027, 17:30 Uhr** (`Europe/Berlin`), vollständig abgeschlossen (zugestellt bzw. im Restaurant abgeholt und bezahlt) sowie nicht storniert worden sein.
+- **Ziehung des Gewinners:** Montag, **01.03.2027, um 18:00 Uhr** (`Europe/Berlin`).
 
 **3. Teilnahmeberechtigung**
 
@@ -197,16 +197,16 @@ Je **15 bestätigte Sticker**, die derselben Telefonnummer zugeordnet sind, erge
 
 **6. Hauptgewinn und Community-Schwelle (15 Lose)**
 
-Unter allen gültigen Losen wird genau **ein (1) Hauptgewinner** ermittelt. Welcher Hauptgewinn zur Verlosung kommt, richtet sich transparent nach der Gesamtzahl aller von sämtlichen Teilnehmern gemeinsam bis zum Ziehungsstichtag (01.02.2027, 17:30 Uhr) gesammelten **bestätigten Lose**:
+Unter allen gültigen Losen wird genau **ein (1) Hauptgewinner** ermittelt. Welcher Hauptgewinn zur Verlosung kommt, richtet sich transparent nach der Gesamtzahl aller von sämtlichen Teilnehmern gemeinsam bis zum Ziehungsstichtag (01.03.2027, 17:30 Uhr) gesammelten **bestätigten Lose**:
 
 - **Ab insgesamt mindestens 15 bestätigten Losen (Community-Ziel erreicht):** Verlost wird **1 × Sony PlayStation 5 Digital Edition (Slim)** in serienmäßiger Standardausstattung (inkl. 1 DualSense Wireless-Controller, ohne Laufwerk und ohne zusätzliche Spiele).
-- **Bei insgesamt weniger als 15 bestätigten Losen:** Anstelle der Konsole wird ein **Dumbos-Pizza-Gutscheinpaket im Gesamtwert von 100,00 €**, bestehend aus **4 persönlichen Einzelgutscheinen zu je 25,00 €**, verlost. Jeder der vier 25,00-€-Gutscheine ist einmalig für eine Direktbestellung über `dumbospizza.de` oder die Dumbos-Pizza-App ab einem anrechenbaren Mindestwarenwert von 25,00 € im Zeitraum vom **02.02.2027 bis zum 31.07.2027** einlösbar, an die Gewinner-Telefonnummer gebunden, nicht mit anderen Rabattcodes kombinierbar; ein etwaiger Restbetrag unter 25,00 € verfällt.
+- **Bei insgesamt weniger als 15 bestätigten Losen:** Anstelle der Konsole wird ein **Dumbos-Pizza-Gutscheinpaket im Gesamtwert von 100,00 €**, bestehend aus **4 persönlichen Einzelgutscheinen zu je 25,00 €**, verlost. Jeder der vier 25,00-€-Gutscheine ist einmalig für eine Direktbestellung über `dumbospizza.de` ab einem anrechenbaren Mindestwarenwert von 25,00 € im Zeitraum vom **02.03.2027 bis zum 31.08.2027** einlösbar, an die Gewinner-Telefonnummer gebunden, nicht mit anderen Rabattcodes kombinierbar; ein etwaiger Restbetrag unter 25,00 € verfällt.
 
 Der jeweils aktuelle Stand der gemeinsam gesammelten bestätigten Lose wird laufend (ohne personenbezogene Daten) auf `dumbospizza.de/aktion-ps5` angezeigt. Maßgeblich für das Erreichen der 15-Lose-Schwelle ist ausschließlich der tatsächliche Stand bestätigter, nicht stornierter Lose zum Zeitpunkt der Ziehung. Eine Barauszahlung, ein Umtausch oder eine Übertragung des Gewinns auf Dritte ist ausgeschlossen. Für den Sachpreis (PS5) übernimmt der Veranstalter selbst keine über die unentgeltliche Gewinnzuwendung hinausgehende kaufrechtliche Gewährleistung, übergibt dem Gewinner jedoch den Original-Kaufbeleg zur Geltendmachung etwaiger Herstellergarantien bzw. Händleransprüche.
 
 **7. Ziehung (random.org), Benachrichtigung und Gewinnübergabe**
 
-1. Vor der Ziehung am **01.02.2027 um 18:00 Uhr** wird die Liste aller gültigen Lose unveränderbar mit fortlaufenden, anonymisierten Losnummern von **`1` bis `N`** geschlossen.
+1. Vor der Ziehung am **01.03.2027 um 18:00 Uhr** wird die Liste aller gültigen Lose unveränderbar mit fortlaufenden, anonymisierten Losnummern von **`1` bis `N`** geschlossen.
 2. Die Ermittlung der gewinnenden Losnummer erfolgt unter Wahrung gleicher Chancen für jedes Los per unabhängigem Zufallsgenerator — insbesondere live über **random.org** anhand der anonymisierten Zahlen `1` bis `N` (ohne Übermittlung personenbezogener Daten an random.org) oder mittels kryptographisch sicherem Zufallsgenerator — und wird nach Möglichkeit auf dem offiziellen Instagram-Kanal von Dumbos Pizza begleitet.
 3. Der Gewinner wird innerhalb von 48 Stunden nach der Ziehung über die bei der Bestellung angegebene Telefonnummer (telefonisch oder per Servicenachricht/SMS) benachrichtigt.
 4. **Rückmeldefrist:** Meldet sich der Gewinner nicht innerhalb von **14 Kalendertagen** ab dem ersten Benachrichtigungsversuch beim Veranstalter zurück oder kann der Gewinn aus Gründen, die in der Person des Gewinners liegen, nicht übergeben werden, verfällt der Gewinnanspruch ersatzlos und es wird per Zufallsgenerator unter den verbleibenden Losen ein Ersatzgewinner gezogen.
@@ -216,8 +216,8 @@ Der jeweils aktuelle Stand der gemeinsam gesammelten bestätigten Lose wird lauf
 
 Jeder Teilnehmer, der bis zum Abschlussstichtag mindestens **3 bestätigte Sticker** gesammelt hat und nicht den Hauptgewinn gewinnt, erhält als Trostpreis **einen persönlichen Gutschein über 10 % Rabatt** auf eine Direktbestellung bei Dumbos Pizza:
 
-- gültig vom **02.02.2027 bis einschließlich 28.02.2027**, einmalig einlösbar ab dem regulären Mindestbestellwert, gebunden an die Teilnehmer-Telefonnummer, nicht mit anderen Rabattcodes kombinierbar, keine Barauszahlung;
-- der persönliche Gutscheincode ist ab dem **02.02.2027** jederzeit durch Abfrage des eigenen Sticker-Stands auf `dumbospizza.de/aktion-ps5` sowie im Kundenkonto („Mein Konto“) abrufbar. Teilnehmern, die eine ausdrückliche Einwilligung in den Erhalt von Werbe-SMS erteilt haben, wird der Code zusätzlich per SMS zugesandt.
+- gültig vom **02.03.2027 bis einschließlich 31.03.2027**, einmalig einlösbar ab dem regulären Mindestbestellwert, gebunden an die Teilnehmer-Telefonnummer, nicht mit anderen Rabattcodes kombinierbar, keine Barauszahlung;
+- der persönliche Gutscheincode ist ab dem **02.03.2027** jederzeit durch Abfrage des eigenen Sticker-Stands auf `dumbospizza.de/aktion-ps5` sowie im Kundenkonto („Mein Konto“) abrufbar. Teilnehmern, die eine ausdrückliche Einwilligung in den Erhalt von Werbe-SMS erteilt haben, wird der Code zusätzlich per SMS zugesandt.
 
 **9. Ausschluss bei Manipulation und Missbrauch**
 
@@ -249,7 +249,7 @@ Es gilt das Recht der Bundesrepublik Deutschland. Der Rechtsweg im Hinblick auf 
 - Доставка, Pfand и доплата до минималки (`min_order_surcharge`) не входят: товары `28 € + доставка 3 €` → `0` наклеек; товары `27 € + доплата 3 €` → `0` наклеек.
 - Доставка (`delivery`) и самовывоз (`pickup`), сайт (`website`) и приложение (`app`) от 30 € → засчитываются; `source = 'lieferando'` → `0` наклеек.
 - Статусы: заказ оформлен → `pending`; `completed` → `confirmed`; `completed` дважды → не задвоились; `completed` → `cancelled` → наклейки списаны.
-- Границы времени (`Europe/Berlin`): заказ создан `31.01.2027 23:50` и завершён `01.02.2027 12:00` → засчитывается. Создан `01.02.2027 00:05` или до `14.12.2026 00:00` → не засчитывается. Создан `31.01.2027`, но завершён после `01.02.2027 17:30` → не попадает в тираж.
+- Границы времени (`Europe/Berlin`): заказ создан `28.02.2027 23:50` и завершён `01.03.2027 12:00` → засчитывается. Создан `01.03.2027 00:05` или до `14.12.2026 00:00` → не засчитывается. Создан `28.02.2027`, но завершён после `01.03.2027 17:30` → не попадает в тираж.
 - Нормализация номеров: `0151 2345678` и `+49 151 2345678` → один участник (`+491512345678`); `+380501234567` → `+380501234567` (не превращается в `+49380...`).
 - Бонус за первый заказ: новый номер с заказом `≥ 30 €` → `+1` (итого `2` наклейки на заказ `30–59,99 €`); второй заказ того же номера в акции → без повторного бонуса; номер с `completed`-заказом до `14.12.2026` → без бонуса; новый номер с заказом `25 €` → `0` наклеек и без бонуса.
 - Сотрудник (`role IN ('admin', 'staff')` или телефон в `excluded_phones_e164`) → наклейки не начисляются, в розыгрыше не участвует.

@@ -1580,7 +1580,7 @@ export function Ps5AdminManager() {
                         type="text"
                         value={randomProofNote}
                         onChange={(e) => setRandomProofNote(e.target.value)}
-                        placeholder="Instagram Live 01.02.2027 18:00"
+                        placeholder="Instagram Live 01.03.2027 18:00"
                         className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
                       />
                     </div>
@@ -1609,7 +1609,7 @@ export function Ps5AdminManager() {
                       checked={allowEarlyLocalTest}
                       onChange={(e) => setAllowEarlyLocalTest(e.target.checked)}
                     />
-                    Тестовый режим (только локальная сборка): разрешить розыгрыш до 31.01.2027
+                    Тестовый режим (только локальная сборка): разрешить розыгрыш до 28.02.2027
                   </label>
                 )}
 
@@ -1647,7 +1647,7 @@ export function Ps5AdminManager() {
               </div>
               <p className="text-xs leading-relaxed text-gray-600">
                 Выпускает персональные одноразовые купоны −{campaign?.consolationDiscountPct ?? 10}{' '}
-                % (действуют 02.02.2027 – 28.02.2027) для всех участников с{' '}
+                % (действуют 02.03.2027 – 31.03.2027) для всех участников с{' '}
                 <strong>≥ {campaign?.consolationMinStickers ?? 3} подтверждёнными стикерами</strong>
                 , не выигравших главный приз.
               </p>
