@@ -138,8 +138,7 @@ export default function TeilnahmebedingungenPs5Page() {
                 </strong>{' '}
                 — unabhängig davon, wie hoch der Bestellwert über 30,00 € liegt (Beispiel: bis
                 29,99 € = 0 Sticker; ab 30,00 €, auch bei z. B. 60,00 € oder 90,00 € in einer
-                Bestellung = 1 Sticker; ausgenommen hiervon ist lediglich der einmalige
-                Neukunden-Bonus nach Ziffer 4.5). Ein Zusammenrechnen mehrerer Bestellungen unter
+                Bestellung = genau 1 Sticker). Ein Zusammenrechnen mehrerer Bestellungen unter
                 30,00 € über verschiedene Bestellungen hinweg findet nicht statt.
               </li>
               <li>
@@ -149,19 +148,6 @@ export default function TeilnahmebedingungenPs5Page() {
                 Gutscheine/Rabattcodes sowie eingelöster Treuepunkte. <strong>Nicht</strong> zum
                 anrechenbaren Warenwert zählen Liefergebühren, Pfandbeträge, Trinkgelder sowie
                 etwaige Mindermengenzuschläge.
-              </li>
-              <li>
-                <strong>Neukunden-Bonus (+1 Sticker):</strong> Teilnehmer, unter deren Telefonnummer
-                vor ihrer ersten qualifizierenden Aktionsbestellung noch nie eine abgeschlossene
-                Website-Bestellung auf <code>dumbospizza.de</code> erfasst wurde, erhalten
-                einmalig bei ihrer{' '}
-                <strong>
-                  ersten qualifizierenden Bestellung auf dumbospizza.de mit einem anrechenbaren
-                  Warenwert ab 30,00 €
-                </strong>{' '}
-                einen zusätzlichen Bonus-Sticker (+1 Sticker). Bei Erstbestellungen unter 30,00 €
-                anrechenbarem Warenwert oder bei früheren/aktuellen Lieferando-Bestellungen wird
-                kein Bonus-Sticker gewährt.
               </li>
               <li>
                 <strong>Gutschrift und Stornierung:</strong> Bis zum Abschluss der Bestellung werden

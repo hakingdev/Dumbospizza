@@ -228,9 +228,9 @@ export default function PromotionsModal() {
                     </div>
                   </div>
                   <div className="rounded-xl bg-white/[0.06] px-2 py-2 ring-1 ring-white/10">
-                    <div className="text-[11px] text-slate-400">Neukunden</div>
+                    <div className="text-[11px] text-slate-400">Ab 3 Stickern</div>
                     <div className="mt-0.5 text-xs font-extrabold text-emerald-300 sm:text-sm">
-                      +1 Bonus-Sticker
+                      −{ps5Promo.campaign.consolationDiscountPct} % Trostpreis
                     </div>
                   </div>
                 </div>

@@ -177,8 +177,8 @@ describe('PS5 Promo — Eligible amount & sticker thresholds (Section 8)', () =>
     ).toBe(35);
   });
 
-  it('awards +1 first-order bonus only on first-ever order >= 30 €', () => {
-    // New phone, 30 € -> 1 + 1 = 2
+  it('awards strictly 1 sticker on every qualifying order >= 30 € (even first-ever order, no extra bonus)', () => {
+    // New phone, 30 € -> strictly 1 sticker (0 bonus)
     expect(
       computeOrderStickers({
         eligibleAmountEur: 30,
@@ -188,11 +188,11 @@ describe('PS5 Promo — Eligible amount & sticker thresholds (Section 8)', () =>
     ).toEqual({
       eligibleAmountEur: 30,
       baseStickers: 1,
-      bonusStickers: 1,
-      totalStickers: 2,
+      bonusStickers: 0,
+      totalStickers: 1,
     });
 
-    // New phone, 25 € -> 0 + 0 = 0
+    // New phone, 25 € -> 0
     expect(
       computeOrderStickers({
         eligibleAmountEur: 25,
@@ -201,10 +201,10 @@ describe('PS5 Promo — Eligible amount & sticker thresholds (Section 8)', () =>
       }).totalStickers
     ).toBe(0);
 
-    // Existing customer, 30 € -> 1 + 0 = 1
+    // Existing customer, 90 € -> strictly 1 sticker
     expect(
       computeOrderStickers({
-        eligibleAmountEur: 30,
+        eligibleAmountEur: 90,
         isFirstOrderEver: false,
         config: cfg,
       }).totalStickers

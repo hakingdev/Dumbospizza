@@ -32,7 +32,7 @@
 | Минимальная сумма товаров для наклеек | **30,00 €** (после всех скидок, купонов и списанных баллов; без доставки, Pfand, чаевых и доплаты до минималки) |
 | Карточка | **15 наклеек = 1 билет (Los)** |
 | Лимит билетов на участника | Без ограничений (30 наклеек = 2 билета, 45 = 3 и т. д.) |
-| Бонус за первый заказ | **+1 наклейка** единоразово за первый в истории заказ по этому номеру телефона (только если сам заказ ≥ 30,00 €) |
+| Бонус за первый заказ | Нет — **любой заказ ≥ 30,00 € даёт ровно 1 наклейку** |
 | Общий порог разблокировки PS5 (`ps5_unlock_tickets`) | **15 подтверждённых билетов** суммарно у всех участников |
 | Главный приз при пороге ≥ 15 билетов | **Sony PlayStation 5 Digital Edition (Slim)** (1 консоль + 1 контроллер DualSense) |
 | Главный приз при пороге < 15 билетов | **4 персональных купона Dumbos Pizza по 25 €** (суммарно 100 €, каждый на 1 заказ от 25 €, действуют **02.03.2027 – 31.08.2027**) |
@@ -49,7 +49,7 @@
    - если заказ переходит в статус **`cancelled`**, `pending`-наклейки аннулируются, а по уже `confirmed`-наклейкам пишется компенсирующая строка с отрицательной `delta`.
 4. **Окно заказов:** учитываются заказы, **созданные** с `14.12.2026 00:00` по `28.02.2027 23:59` (`Europe/Berlin`) и фактически завершённые (`completed`) до `01.03.2027 17:30` (`Europe/Berlin`). Предзаказы на время после розыгрыша в тираж не попадают.
 5. **ТОЛЬКО сайт `dumbospizza.de` (Lieferando исключён):** участвуют исключительно заказы с официального сайта (`source = 'website'`). Покупки через **Lieferando** и любые сторонние платформы/каналы не учитываются и стикеры за них не начисляются.
-6. **Бонус +1 за первый заказ:** начисляется максимум 1 раз на нормализованный номер `phone_e164` за всю кампанию, только если у этого номера не было ни одного `completed`-заказа (вне Lieferando) до текущего квалифицирующего заказа **и** чистая стоимость товаров текущего заказа составляет **не менее 30,00 €**.
+6. **Без бонусных наклеек за первый заказ:** абсолютно любой квалифицируемый заказ `≥ 30,00 €` даёт ровно `1` наклейку (`first_order_bonus = 0`).
 7. **Сотрудники исключены:** пользователи с `role IN ('admin', 'staff')`, а также номера телефонов, помеченные флагом «Сотрудник» в разделе участников акции в админке, не получают наклеек и исключаются из розыгрыша.
 
 ## 3. Идентификация клиента и нормализация телефонов
@@ -185,11 +185,10 @@ Teilnahmeberechtigt sind ausschließlich natürliche Personen, die zum Zeitpunkt
 
 1. Die Teilnahme erfolgt automatisch über die bei der Bestellung angegebene Telefonnummer (normalisiert im internationalen Rufnummernformat); ein registriertes Kundenkonto ist nicht erforderlich.
 2. **Ausschließlich über die Website dumbospizza.de (kein Lieferando):** Teilnahmeberechtigt sind **ausschließlich Direktbestellungen** (Lieferung und Selbstabholung), die direkt über unsere offizielle Website **dumbospizza.de** aufgegeben werden. **Käufe und Bestellungen über Lieferando sowie über sonstige Drittplattformen, Lieferportale oder externe Kanäle werden nicht berücksichtigt** und berechtigen nicht zum Erhalt von Stickern. Eine nachträgliche Anrechnung von Lieferando-Bestellungen ist ausgeschlossen.
-3. Voraussetzung für den Erhalt eines Stickers ist ein **anrechenbarer Netto-Warenwert von mindestens 30,00 €** in einer einzelnen Bestellung. **Pro qualifizierender Bestellung ab 30,00 € anrechenbarem Warenwert erhält der Teilnehmer genau 1 virtuellen Sticker** — unabhängig davon, wie hoch der Bestellwert über 30,00 € liegt (Beispiel: bis 29,99 € = 0 Sticker; ab 30,00 €, auch bei z. B. 60,00 € oder 90,00 € in einer Bestellung = 1 Sticker; ausgenommen hiervon ist lediglich der einmalige Neukunden-Bonus nach Ziffer 4.5). Ein Zusammenrechnen von Beträgen über mehrere Bestellungen hinweg findet nicht statt.
+3. Voraussetzung für den Erhalt eines Stickers ist ein **anrechenbarer Netto-Warenwert von mindestens 30,00 €** in einer einzelnen Bestellung. **Pro qualifizierender Bestellung ab 30,00 € anrechenbarem Warenwert erhält der Teilnehmer genau 1 virtuellen Sticker** — unabhängig davon, wie hoch der Bestellwert über 30,00 € liegt (Beispiel: bis 29,99 € = 0 Sticker; ab 30,00 €, auch bei z. B. 60,00 € oder 90,00 € in einer Bestellung = genau 1 Sticker). Ein Zusammenrechnen von Beträgen über mehrere Bestellungen hinweg findet nicht statt.
 4. **Berechnung des anrechenbaren Warenwerts:** Maßgeblich ist der tatsächliche Warenwert der Speisen und Getränke **nach Abzug** sämtlicher Rabatte, Aktionsvorteile (z. B. 2+1- oder BOGO-Aktionen), Gutscheine/Rabattcodes sowie eingelöster Treuepunkte. **Nicht** zum anrechenbaren Warenwert zählen Liefergebühren, Pfandbeträge, Trinkgelder sowie etwaige Mindermengenzuschläge.
-5. **Neukunden-Bonus:** Teilnehmer, unter deren Telefonnummer vor ihrer ersten qualifizierenden Aktionsbestellung noch nie eine abgeschlossene Bestellung bei Dumbos Pizza (außerhalb von Drittplattformen) erfasst wurde, erhalten einmalig bei ihrer **ersten qualifizierenden Bestellung mit einem anrechenbaren Warenwert ab 30,00 €** einen zusätzlichen **Bonus-Sticker (+1 Sticker)**. Bei Erstbestellungen unter 30,00 € anrechenbarem Warenwert wird kein Bonus-Sticker gewährt.
-6. **Gutschrift und Stornierung:** Bis zum Abschluss der Bestellung werden Sticker als „vormerkend / ausstehend“ angezeigt. Verbindlich gutgeschrieben („bestätigt“) werden Sticker erst, sobald die Bestellung vollständig ausgeliefert bzw. abgeholt und bezahlt wurde. Wird eine Bestellung ganz oder teilweise storniert, widerrufen oder rückabgewickelt, verfallen die hierfür vorgemerkten bzw. gutgeschriebenen Sticker entsprechend.
-7. Für die Teilnahme fallen über den regulären Kaufpreis der bestellten Speisen und Getränke hinaus keine zusätzlichen Teilnahmegebühren oder erhöhten Produktpreise an.
+5. **Gutschrift und Stornierung:** Bis zum Abschluss der Bestellung werden Sticker als „vormerkend / ausstehend“ angezeigt. Verbindlich gutgeschrieben („bestätigt“) werden Sticker erst, sobald die Bestellung vollständig ausgeliefert bzw. abgeholt und bezahlt wurde. Wird eine Bestellung ganz oder teilweise storniert, widerrufen oder rückabgewickelt, verfallen die hierfür vorgemerkten bzw. gutgeschriebenen Sticker entsprechend.
+6. Für die Teilnahme fallen über den regulären Kaufpreis der bestellten Speisen und Getränke hinaus keine zusätzlichen Teilnahmegebühren oder erhöhten Produktpreise an.
 
 **5. Sammelkarte und Lose**
 
@@ -251,7 +250,7 @@ Es gilt das Recht der Bundesrepublik Deutschland. Der Rechtsweg im Hinblick auf 
 - Статусы: заказ оформлен → `pending`; `completed` → `confirmed`; `completed` дважды → не задвоились; `completed` → `cancelled` → наклейки списаны.
 - Границы времени (`Europe/Berlin`): заказ создан `28.02.2027 23:50` и завершён `01.03.2027 12:00` → засчитывается. Создан `01.03.2027 00:05` или до `14.12.2026 00:00` → не засчитывается. Создан `28.02.2027`, но завершён после `01.03.2027 17:30` → не попадает в тираж.
 - Нормализация номеров: `0151 2345678` и `+49 151 2345678` → один участник (`+491512345678`); `+380501234567` → `+380501234567` (не превращается в `+49380...`).
-- Бонус за первый заказ: новый номер с заказом `≥ 30 €` → `+1` (итого `2` наклейки на заказ `30–59,99 €`); второй заказ того же номера в акции → без повторного бонуса; номер с `completed`-заказом до `14.12.2026` → без бонуса; новый номер с заказом `25 €` → `0` наклеек и без бонуса.
+- Любой заказ (включая самый первый в истории клиента) `≥ 30 €` → ровно `1` наклейка (без дополнительного бонуса за первый заказ); заказ `< 30 €` → `0` наклеек.
 - Сотрудник (`role IN ('admin', 'staff')` или телефон в `excluded_phones_e164`) → наклейки не начисляются, в розыгрыше не участвует.
 - Порог розыгрыша: `14` подтверждённых билетов → приз `vouchers_4x25` и создано **4 персональных купона по 25 €**; `15` подтверждённых билетов → приз `ps5`, купоны по 25 € не создаются.
 - Режим `random.org`: валидация введённого `winner_ticket_no` строго в диапазоне `1 … total_tickets`, неизменяемая запись источника `random_org` и невозможность повторного запуска без явного `Перевыбрать с причиной`.

@@ -122,7 +122,7 @@ export function Ps5AdminManager() {
           eurPerSticker: c.eurPerSticker,
           minOrderEur: c.minOrderEur,
           stickersPerTicket: c.stickersPerTicket,
-          firstOrderBonus: c.firstOrderBonus,
+          firstOrderBonus: 0,
           consolationMinStickers: c.consolationMinStickers,
           consolationDiscountPct: c.consolationDiscountPct,
           consolationValidFrom: toLocalDatetimeInput(c.consolationValidFrom),
@@ -1894,19 +1894,6 @@ export function Ps5AdminManager() {
               <p className="mt-1 text-[11px] text-gray-500">
                 1 заказ ≥ этой суммы = строго 1 базовый стикер (независимо от суммы чека выше порога).
               </p>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-gray-700">
-                Бонус за первый в истории заказ (+стикеров)
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={form.firstOrderBonus}
-                onChange={(e) => setForm({ ...form, firstOrderBonus: Number(e.target.value) })}
-                className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
-              />
             </div>
 
             <div>

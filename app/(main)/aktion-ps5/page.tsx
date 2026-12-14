@@ -259,9 +259,9 @@ export default function AktionPs5Page() {
               </h3>
               <p className="mt-1 text-xs leading-relaxed text-gray-600">
                 Melde dich in <strong>„Mein Konto“</strong> an und bestelle auf{' '}
-                <strong>dumbospizza.de</strong> (keine Gast- oder Lieferando-Bestellungen): Pro
-                Bestellung ab {campaign?.minOrderEur ?? 30},00 € Netto-Warenwert gibt’s{' '}
-                <strong>1 Sticker</strong> (+1 Neukunden-Bonus bei deiner 1. Bestellung ab 30 €)!
+                <strong>dumbospizza.de</strong> (keine Gast- oder Lieferando-Bestellungen): Jede
+                Bestellung ab {campaign?.minOrderEur ?? 30},00 € Netto-Warenwert bringt dir genau{' '}
+                <strong>1 Sticker</strong>!
               </p>
             </div>
 
@@ -319,7 +319,8 @@ export default function AktionPs5Page() {
                 15 Bestellungen ab 30,00 € = <strong>15 Sticker = 1 Los</strong>
               </span>
               <span className="rounded-lg bg-emerald-50 px-3 py-1 text-emerald-800 ring-1 ring-emerald-200">
-                1. Bestellung überhaupt (ab 30 €) = <strong>+1 Bonus-Sticker</strong>
+                Ab {campaign?.consolationMinStickers ?? 3} Stickern ={' '}
+                <strong>−{campaign?.consolationDiscountPct ?? 10} % Trostpreis</strong>
               </span>
             </div>
           </div>

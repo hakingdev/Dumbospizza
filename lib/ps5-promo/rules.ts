@@ -71,7 +71,7 @@ export function getDefaultPs5CampaignConfig(): Ps5CampaignConfig {
     eurPerSticker: 30,
     minOrderEur: 30,
     stickersPerTicket: 15,
-    firstOrderBonus: 1,
+    firstOrderBonus: 0,
     consolationMinStickers: 3,
     consolationDiscountPct: 10,
     // 02.03.2027 00:00 CET .. 31.03.2027 23:59:59 CEST (UTC+2)
@@ -208,9 +208,8 @@ export interface OrderStickerBreakdown {
  * Расчёт наклеек по заказу:
  *  - < minOrderEur (30,00 €) -> 0 наклеек и 0 бонусных;
  * Правило начисления:
- *  - < minOrderEur (30,00 €) -> 0 наклеек (бонус первого заказа тоже НЕ срабатывает);
- *  - >= minOrderEur -> строго 1 базовая наклейка за заказ (независимо от того, 30 € или 90 € в чеке)
- *    + (isFirstOrderEver ? firstOrderBonus : 0).
+ *  - < minOrderEur (30,00 €) -> 0 наклеек;
+ *  - >= minOrderEur -> строго 1 наклейка за любой квалифицируемый заказ (без бонусов за первый заказ и независимо от суммы чека выше порога).
  */
 export function computeOrderStickers(params: {
   eligibleAmountEur: number;
@@ -232,18 +231,12 @@ export function computeOrderStickers(params: {
     };
   }
 
-  // Строго 1 заказ от minOrderEur (30 €) = 1 базовый стикер (даже если чек 60 € или 90 €)
-  const baseStickers = 1;
-  const bonusStickers =
-    params.isFirstOrderEver
-      ? Math.max(0, Math.floor(params.config.firstOrderBonus))
-      : 0;
-
+  // Любой квалифицируемый заказ >= minOrderEur (30 €) даёт ровно 1 стикер
   return {
     eligibleAmountEur: eligibleCents / 100,
-    baseStickers,
-    bonusStickers,
-    totalStickers: baseStickers + bonusStickers,
+    baseStickers: 1,
+    bonusStickers: 0,
+    totalStickers: 1,
   };
 }
 
