@@ -40,15 +40,40 @@ import {
   type TicketPoolEntry,
 } from './rules';
 
+let tablesVerified = false;
 let ensureTablesPromise: Promise<void> | null = null;
+let publicProgressCache: { expiresAt: number; value: PublicCampaignProgress } | null = null;
+
+export function invalidatePublicProgressCache(): void {
+  publicProgressCache = null;
+}
 
 /**
- * Идемпотентно создаёт таблицы акции (если миграция 0019 ещё не прогнана вручную).
- * Не трогает существующие таблицы orders/coupons.
+ * Идемпотентно создаёт таблицы акции (только если они ещё не существуют).
+ * В проде таблицы уже созданы: быстрая read-only проверка information_schema (~20 мс)
+ * полностью исключает DDL-блокировки и NOTICE-спам при холодных стартах Vercel.
  */
 export async function ensurePs5PromoTables(): Promise<void> {
+  if (tablesVerified) return;
   if (!ensureTablesPromise) {
     ensureTablesPromise = (async () => {
+      const check = await db.execute(sql`
+        SELECT count(*)::int AS cnt
+        FROM information_schema.tables
+        WHERE table_schema = 'public'
+          AND table_name IN (
+            'promo_campaigns',
+            'promo_sticker_ledger',
+            'promo_draws',
+            'promo_coupon_bindings'
+          )
+      `);
+      const existingCount = Number((check as any)?.[0]?.cnt ?? 0);
+      if (existingCount >= 4) {
+        tablesVerified = true;
+        return;
+      }
+
       await db.execute(sql`
         CREATE TABLE IF NOT EXISTS "promo_campaigns" (
           "id" text PRIMARY KEY NOT NULL,
@@ -176,6 +201,7 @@ export async function ensurePs5PromoTables(): Promise<void> {
         CREATE INDEX IF NOT EXISTS "promo_coupon_bindings_phone_idx"
           ON "promo_coupon_bindings" ("campaign_id", "phone_e164");
       `);
+      tablesVerified = true;
     })().catch((err) => {
       ensureTablesPromise = null;
       throw err;
@@ -865,43 +891,49 @@ export interface PublicCampaignProgress {
 
 /** Публичное состояние акции и общей шкалы «PS5 freischalten» (без ПДн участников). */
 export async function getPublicCampaignProgress(): Promise<PublicCampaignProgress> {
+  const now = Date.now();
+  if (publicProgressCache && publicProgressCache.expiresAt > now) {
+    return publicProgressCache.value;
+  }
+
   try {
     const campaign = await getOrCreatePs5Campaign();
     const excluded = await getExcludedStaffPhoneSet(campaign);
 
-    const [participantRows, registeredCustomerPhones] = await Promise.all([
-      db
-        .select({
-          phoneE164: promoStickerLedger.phoneE164,
-          confirmed: sql<number>`coalesce(sum(${promoStickerLedger.delta}), 0)::int`,
-        })
-        .from(promoStickerLedger)
-        .where(
-          and(
-            eq(promoStickerLedger.campaignId, campaign.id),
-            eq(promoStickerLedger.status, 'confirmed')
-          )
+    const participantRows = await db
+      .select({
+        phoneE164: promoStickerLedger.phoneE164,
+        confirmed: sql<number>`coalesce(sum(${promoStickerLedger.delta}), 0)::int`,
+      })
+      .from(promoStickerLedger)
+      .where(
+        and(
+          eq(promoStickerLedger.campaignId, campaign.id),
+          eq(promoStickerLedger.status, 'confirmed')
         )
-        .groupBy(promoStickerLedger.phoneE164),
-      db
-        .select({ phoneNumber: users.phoneNumber })
-        .from(users)
-        .where(eq(users.role, 'customer')),
-    ]);
-
-    const registeredSet = new Set<string>();
-    for (const u of registeredCustomerPhones) {
-      const norm = normalizePromoPhoneE164(u.phoneNumber);
-      if (norm) registeredSet.add(norm);
-    }
+      )
+      .groupBy(promoStickerLedger.phoneE164);
 
     let totalConfirmedTickets = 0;
-    for (const r of participantRows) {
-      if (excluded.has(r.phoneE164) || !registeredSet.has(r.phoneE164)) continue;
-      totalConfirmedTickets += computeTicketsCount(
-        Math.max(0, Number(r.confirmed) || 0),
-        campaign.stickersPerTicket
-      );
+    if (participantRows.length > 0) {
+      const registeredCustomerPhones = await db
+        .select({ phoneNumber: users.phoneNumber })
+        .from(users)
+        .where(eq(users.role, 'customer'));
+
+      const registeredSet = new Set<string>();
+      for (const u of registeredCustomerPhones) {
+        const norm = normalizePromoPhoneE164(u.phoneNumber);
+        if (norm) registeredSet.add(norm);
+      }
+
+      for (const r of participantRows) {
+        if (excluded.has(r.phoneE164) || !registeredSet.has(r.phoneE164)) continue;
+        totalConfirmedTickets += computeTicketsCount(
+          Math.max(0, Number(r.confirmed) || 0),
+          campaign.stickersPerTicket
+        );
+      }
     }
 
     const draws = await db
@@ -922,7 +954,7 @@ export async function getPublicCampaignProgress(): Promise<PublicCampaignProgres
     const isAcceptingOrdersNow = campaign.isActive && notEnded;
     const isVisibleOnStorefront = campaign.isActive;
 
-    return {
+    const payload: PublicCampaignProgress = {
       campaign: {
         slug: campaign.slug,
         title: campaign.title,
@@ -965,6 +997,8 @@ export async function getPublicCampaignProgress(): Promise<PublicCampaignProgres
           }
         : null,
     };
+    publicProgressCache = { expiresAt: Date.now() + 5_000, value: payload };
+    return payload;
   } catch (error) {
     console.error('[ps5-promo] fallback public progress (DB unavailable):', error);
     const def = getDefaultPs5CampaignConfig();
@@ -1356,6 +1390,7 @@ export async function updatePs5CampaignSettings(
     updateData.popupImageIsSymbolbild = Boolean(patch.popupImageIsSymbolbild);
 
   await db.update(promoCampaigns).set(updateData).where(eq(promoCampaigns.id, current.id));
+  invalidatePublicProgressCache();
   return getOrCreatePs5Campaign();
 }
 
@@ -1495,12 +1530,15 @@ export async function getAdminParticipantsAndStats(): Promise<{
     ]);
 
   // Акция считается запущенной только если она сейчас активна (и время старта наступило)
-  // ИЛИ если в журнале уже есть реальные начисления по заказам.
-  const hasRealLedgerEntries = ledgerRows.some(
-    (r) => r.reason === 'order' || r.reason === 'first_order_bonus' || r.reason === 'manual_adjust'
+  // ИЛИ если в журнале уже есть реальные начисления стикеров за заказы клиентов (не сотрудников).
+  const hasRealCustomerOrderStickers = ledgerRows.some(
+    (r) =>
+      (r.reason === 'order' || r.reason === 'first_order_bonus') &&
+      !excludedSet.has(r.phoneE164)
   );
   const hasPromoStarted =
-    Boolean(campaign.isActive && nowMs >= campaign.startsAt.getTime()) || hasRealLedgerEntries;
+    Boolean(campaign.isActive && nowMs >= campaign.startsAt.getTime()) ||
+    hasRealCustomerOrderStickers;
 
   // Если акция уже запущена — загружаем заказы на сайте строго с момента включения (campaign.startsAt),
   // чтобы видеть кто из зарегистрированных покупал во время акции (в т.ч. заказы < 30 €).
@@ -1953,6 +1991,7 @@ export async function adjustParticipantStickers(params: {
     createdBy: params.adminAuthor,
     note,
   });
+  invalidatePublicProgressCache();
 }
 
 /** Объединение двух номеров одного участника (перенос наклеек с sourcePhone на targetPhone). */
@@ -2046,6 +2085,7 @@ export async function setPhoneStaffExclusion(
     .update(promoCampaigns)
     .set({ excludedPhonesE164: list })
     .where(eq(promoCampaigns.id, campaign.id));
+  invalidatePublicProgressCache();
   return list;
 }
 
@@ -2189,6 +2229,7 @@ export async function executePromoDraw(params: {
       })
       .returning();
 
+    invalidatePublicProgressCache();
     return inserted[0]!;
   });
 }
@@ -2203,6 +2244,7 @@ export async function setDrawPublishConsent(
     .update(promoDraws)
     .set({ publishNameConsent })
     .where(eq(promoDraws.id, drawId));
+  invalidatePublicProgressCache();
 }
 
 /**

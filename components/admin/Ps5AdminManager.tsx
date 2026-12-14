@@ -51,6 +51,7 @@ function downloadCsv(filename: string, rows: string[][]) {
 export function Ps5AdminManager() {
   const [tab, setTab] = useState<AdminTab>('stats');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [data, setData] = useState<any>(null);
@@ -84,10 +85,24 @@ export function Ps5AdminManager() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15_000);
     try {
-      const res = await fetch('/api/admin/ps5-promo', { cache: 'no-store' });
-      const json = await res.json();
-      if (json?.success) {
+      const res = await fetch('/api/admin/ps5-promo', {
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      const text = await res.text();
+      let json: any = null;
+      try {
+        json = text ? JSON.parse(text) : null;
+      } catch {
+        throw new Error(
+          `Сервер вернул некорректный ответ (HTTP ${res.status}). Попробуйте нажать «Повторить».`
+        );
+      }
+      if (res.ok && json?.success) {
         setData(json);
         const c = json.campaign;
         setForm({
@@ -120,11 +135,19 @@ export function Ps5AdminManager() {
           popupImageIsSymbolbild: c.popupImageIsSymbolbild,
         });
       } else {
-        setToast({ kind: 'err', text: json?.error || 'Не удалось загрузить данные акции' });
+        const msg = json?.error || `Не удалось загрузить данные акции (HTTP ${res.status})`;
+        setLoadError(msg);
+        setToast({ kind: 'err', text: msg });
       }
     } catch (e: any) {
-      setToast({ kind: 'err', text: e?.message || 'Ошибка сети' });
+      const msg =
+        e?.name === 'AbortError'
+          ? 'Превышено время ожидания ответа сервера (15 с). Нажмите «Повторить загрузку».'
+          : e?.message || 'Ошибка сети при загрузке акции';
+      setLoadError(msg);
+      setToast({ kind: 'err', text: msg });
     } finally {
+      clearTimeout(timeoutId);
       setLoading(false);
     }
   }, []);
@@ -296,8 +319,30 @@ export function Ps5AdminManager() {
 
   if (loading && !data) {
     return (
-      <div className="flex items-center justify-center py-20 text-gray-600">
-        Загрузка данных акции PS5…
+      <div className="flex items-center justify-center gap-2.5 py-20 text-gray-600">
+        <RefreshCw className="h-5 w-5 animate-spin text-orange-600" />
+        <span>Загрузка данных акции PS5…</span>
+      </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <div className="mx-auto max-w-xl rounded-2xl border border-red-200 bg-white p-6 text-center shadow-sm">
+        <ShieldAlert className="mx-auto h-10 w-10 text-red-500" />
+        <h2 className="mt-3 text-lg font-extrabold text-gray-900">
+          Не удалось загрузить панель акции PS5
+        </h2>
+        <p className="mt-1.5 text-sm text-gray-600">
+          {loadError || 'Сервер временно не ответил. Попробуйте обновить данные.'}
+        </p>
+        <button
+          type="button"
+          onClick={load}
+          className="mt-4 inline-flex items-center gap-2 rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-extrabold text-white hover:bg-orange-700"
+        >
+          <RefreshCw className="h-4 w-4" /> Повторить загрузку
+        </button>
       </div>
     );
   }
