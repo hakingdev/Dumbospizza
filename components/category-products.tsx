@@ -12,42 +12,76 @@ interface CategoryProductsProps {
   categoryTitle: string;
   limit?: number;
   onProductsLoaded?: (hasProducts: boolean) => void;
+  /** Предзагруженный список товаров категории (на главной странице из единого /api/products?available=true). */
+  preloadedProducts?: any[];
+  /** Идёт ли ещё загрузка общего каталога сверху. */
+  preloadedLoading?: boolean;
+  /** Если снаружи уже есть общий PromotionBadgesProvider — не создаём отдельный POST /api/promotions/badges. */
+  skipBadgesProvider?: boolean;
 }
 
-export function CategoryProducts({ categorySlug, categoryTitle, limit = 4, onProductsLoaded }: CategoryProductsProps) {
-  const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const badgeItems = useMemo(() => toBadgeItems(products), [products]);
+export function CategoryProducts({
+  categorySlug,
+  categoryTitle,
+  limit = 4,
+  onProductsLoaded,
+  preloadedProducts,
+  preloadedLoading,
+  skipBadgesProvider = false,
+}: CategoryProductsProps) {
+  const isControlled = preloadedProducts !== undefined || preloadedLoading !== undefined;
+  const [fetchedProducts, setFetchedProducts] = useState<any[]>([]);
+  const [fetchLoading, setFetchLoading] = useState(!isControlled);
+
+  const products = useMemo(
+    () => (isControlled ? (preloadedProducts || []).slice(0, limit) : fetchedProducts),
+    [isControlled, preloadedProducts, limit, fetchedProducts]
+  );
+  const loading = isControlled ? Boolean(preloadedLoading) : fetchLoading;
+  const badgeItems = useMemo(
+    () => (skipBadgesProvider ? [] : toBadgeItems(products)),
+    [products, skipBadgesProvider]
+  );
 
   useEffect(() => {
+    if (isControlled) {
+      if (!preloadedLoading && onProductsLoaded) {
+        onProductsLoaded((preloadedProducts || []).length > 0);
+      }
+      return;
+    }
+
+    let cancelled = false;
     const fetchProducts = async () => {
       try {
         const data = await cachedJson(
           `/api/products?category=${categorySlug}&available=true&limit=${limit}`
         );
+        if (cancelled) return;
         if (data.success) {
           const productList = data.products.slice(0, limit);
-          setProducts(productList);
+          setFetchedProducts(productList);
           if (onProductsLoaded) {
             onProductsLoaded(productList.length > 0);
           }
-        } else {
-          if (onProductsLoaded) {
-            onProductsLoaded(false);
-          }
+        } else if (onProductsLoaded) {
+          onProductsLoaded(false);
         }
       } catch (error) {
         console.error('Error:', error);
-        if (onProductsLoaded) {
+        if (!cancelled && onProductsLoaded) {
           onProductsLoaded(false);
         }
       } finally {
-        setLoading(false);
+        if (!cancelled) setFetchLoading(false);
       }
     };
 
     fetchProducts();
-  }, [categorySlug, limit, onProductsLoaded]);
+    return () => {
+      cancelled = true;
+    };
+  }, [isControlled, preloadedLoading, preloadedProducts, categorySlug, limit, onProductsLoaded]);
 
   if (loading) {
     return (
@@ -63,11 +97,12 @@ export function CategoryProducts({ categorySlug, categoryTitle, limit = 4, onPro
     return null;
   }
 
-  return (
-    <PromotionBadgesProvider items={badgeItems}>
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-6 lg:grid-cols-3 xl:grid-cols-4">
-        {products.map((product: any) => (
-          <ProductCard key={product._id} product={{
+  const grid = (
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-6 lg:grid-cols-3 xl:grid-cols-4">
+      {products.map((product: any) => (
+        <ProductCard
+          key={product._id}
+          product={{
             id: product._id,
             name: product.name,
             description: product.description,
@@ -76,10 +111,16 @@ export function CategoryProducts({ categorySlug, categoryTitle, limit = 4, onPro
             image: product.image,
             category: product.category,
             subcategoryId: product.subcategoryId,
-            valentinePromo: product.valentinePromo
-          }} />
-        ))}
-      </div>
-    </PromotionBadgesProvider>
+            valentinePromo: product.valentinePromo,
+          }}
+        />
+      ))}
+    </div>
   );
+
+  if (skipBadgesProvider) {
+    return grid;
+  }
+
+  return <PromotionBadgesProvider items={badgeItems}>{grid}</PromotionBadgesProvider>;
 }

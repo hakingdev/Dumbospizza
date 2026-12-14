@@ -51,15 +51,18 @@ const categoryIcons: Record<string, string> = {
 
 function CategorySectionWrapper({
   category,
+  products,
+  productsLoading,
   t
 }: {
   category: { id?: string; name: string; slug: string; href: string; color: string };
+  products: any[];
+  productsLoading: boolean;
   t: (key: string, defaultValue?: string) => string;
 }) {
-  const [hasProducts, setHasProducts] = useState<boolean | null>(null);
   const title = category.name;
 
-  if (hasProducts === false) {
+  if (!productsLoading && products.length === 0) {
     return null;
   }
 
@@ -82,7 +85,9 @@ function CategorySectionWrapper({
           categorySlug={category.slug} 
           categoryTitle={title}
           limit={4}
-          onProductsLoaded={setHasProducts}
+          preloadedProducts={products}
+          preloadedLoading={productsLoading}
+          skipBadgesProvider
         />
       </div>
     </section>
@@ -96,11 +101,64 @@ export default function Home() {
   const delivery = useDeliveryFacts()
   const [categories, setCategories] = useState<any[]>([])
   const [showPreOrderModal, setShowPreOrderModal] = useState(false)
-  const [valentineProducts, setValentineProducts] = useState<any[]>([])
-  const [valentineLoading, setValentineLoading] = useState(true)
+  const [allProducts, setAllProducts] = useState<any[]>([])
+  const [productsLoading, setProductsLoading] = useState(true)
   const [schedule, setSchedule] = useState(() => resolveWeeklySchedule(null))
   const uniformHours = uniformDailyRange(schedule)
-  const valentineBadgeItems = useMemo(() => toBadgeItems(valentineProducts), [valentineProducts])
+
+  const valentineProducts = useMemo(
+    () => allProducts.filter((p) => Boolean(p?.valentinePromo)).slice(0, 8),
+    [allProducts]
+  )
+  const featuredProducts = useMemo(
+    () => allProducts.filter((p) => Boolean(p?.featured)).slice(0, 8),
+    [allProducts]
+  )
+  const productsByCategorySlug = useMemo(() => {
+    const map = new Map<string, any[]>()
+    for (const p of allProducts) {
+      const cat = p?.category
+      const slug = typeof cat === 'object' && cat ? cat.slug : undefined
+      const catId = typeof cat === 'object' && cat ? cat._id || cat.id : typeof cat === 'string' ? cat : undefined
+      if (slug) {
+        const list = map.get(slug) || []
+        if (list.length < 4) list.push(p)
+        map.set(slug, list)
+      }
+      if (catId) {
+        const key = `id:${catId}`
+        const list = map.get(key) || []
+        if (list.length < 4) list.push(p)
+        map.set(key, list)
+      }
+    }
+    return map
+  }, [allProducts])
+
+  // Единый список видимых карточек главной → ОДИН POST /api/promotions/badges вместо 16 параллельных
+  const homeBadgeItems = useMemo(() => {
+    const seen = new Set<string>()
+    const visible: any[] = []
+    const add = (list: any[]) => {
+      for (const p of list) {
+        const id = String(p?._id || p?.id || '')
+        if (id && !seen.has(id)) {
+          seen.add(id)
+          visible.push(p)
+        }
+      }
+    }
+    add(valentineProducts)
+    add(featuredProducts)
+    for (const cat of categories) {
+      const list =
+        productsByCategorySlug.get(cat.slug) ||
+        productsByCategorySlug.get(`id:${cat._id || cat.id}`) ||
+        []
+      add(list)
+    }
+    return toBadgeItems(visible)
+  }, [valentineProducts, featuredProducts, categories, productsByCategorySlug])
 
   useEffect(() => {
     const loadTranslations = async () => {
@@ -126,19 +184,32 @@ export default function Home() {
     loadCategories()
   }, [])
 
+  // Единая загрузка всех доступных товаров главной (делит общий кэш с QuickSearchProvider:
+  // 1 запрос /api/products?available=true вместо 17 отдельных запросов по категориям).
   useEffect(() => {
-    const fetchValentine = async () => {
+    let cancelled = false
+    const loadAllProducts = async () => {
       try {
-        const res = await fetch('/api/products?available=true&valentinePromo=true&limit=8')
-        const data = await res.json()
-        if (data.success) setValentineProducts(data.products.slice(0, 8))
+        let data: any
+        try {
+          data = await cachedJson('/api/products?available=true')
+        } catch {
+          await new Promise((r) => setTimeout(r, 600))
+          data = await cachedJson('/api/products?available=true')
+        }
+        if (!cancelled && data?.success && Array.isArray(data.products)) {
+          setAllProducts(data.products)
+        }
       } catch (e) {
-        console.error(e)
+        console.error('Error loading homepage products:', e)
       } finally {
-        setValentineLoading(false)
+        if (!cancelled) setProductsLoading(false)
       }
     }
-    fetchValentine()
+    loadAllProducts()
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   useEffect(() => {
@@ -193,7 +264,7 @@ export default function Home() {
         <div className="container mx-auto px-4">
           <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="min-w-0 text-2xl font-bold text-black md:text-3xl">{t('home.categories', 'Kategorien')}</h2>
-            {!valentineLoading && valentineProducts.length > 0 && (
+            {!productsLoading && valentineProducts.length > 0 && (
               <Link
                 href="/menu"
                 className="inline-flex min-h-[48px] max-w-full items-center justify-center gap-2 self-start rounded-xl bg-rose-500 px-5 py-3 text-center font-bold leading-tight text-white shadow-md transition-all hover:bg-rose-600"
@@ -233,25 +304,25 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Valentinstag Specials — показываем только если есть товары с акцией */}
-      {!valentineLoading && valentineProducts.length > 0 && (
-        <section className="py-12 bg-rose-50/50">
-          <div className="container mx-auto px-4">
-            <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <h2 className="min-w-0 text-2xl font-bold text-gray-900 md:text-4xl">
-                <span className="inline-flex max-w-full items-center gap-2 rounded-xl bg-rose-500 px-4 py-2 text-white">
-                  <Heart className="h-6 w-6 shrink-0 fill-current" />
-                  <span className="truncate">{t('home.valentinstag_specials', 'Valentinstag Specials')}</span>
-                </span>
-              </h2>
-              <Link href="/menu" className="inline-flex shrink-0 items-center gap-1 self-start text-sm font-medium leading-tight text-rose-600 hover:text-rose-700 sm:text-base">
-                <span>{t('home.all_menu', 'Alle Speisen')}</span>
-                <svg className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                </svg>
-              </Link>
-            </div>
-            <PromotionBadgesProvider items={valentineBadgeItems}>
+      <PromotionBadgesProvider items={homeBadgeItems}>
+        {/* Valentinstag Specials — показываем только если есть товары с акцией */}
+        {!productsLoading && valentineProducts.length > 0 && (
+          <section className="py-12 bg-rose-50/50">
+            <div className="container mx-auto px-4">
+              <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <h2 className="min-w-0 text-2xl font-bold text-gray-900 md:text-4xl">
+                  <span className="inline-flex max-w-full items-center gap-2 rounded-xl bg-rose-500 px-4 py-2 text-white">
+                    <Heart className="h-6 w-6 shrink-0 fill-current" />
+                    <span className="truncate">{t('home.valentinstag_specials', 'Valentinstag Specials')}</span>
+                  </span>
+                </h2>
+                <Link href="/menu" className="inline-flex shrink-0 items-center gap-1 self-start text-sm font-medium leading-tight text-rose-600 hover:text-rose-700 sm:text-base">
+                  <span>{t('home.all_menu', 'Alle Speisen')}</span>
+                  <svg className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                  </svg>
+                </Link>
+              </div>
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-6 lg:grid-cols-3 xl:grid-cols-4">
                 {valentineProducts.map((product: any) => (
                   <ProductCard key={product._id} product={{
@@ -267,41 +338,53 @@ export default function Home() {
                   }} />
                 ))}
               </div>
-            </PromotionBadgesProvider>
+            </div>
+          </section>
+        )}
+
+        {/* Featured Products */}
+        <section className="py-12">
+          <div className="container mx-auto px-4">
+            <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <h2 className="min-w-0 text-3xl font-bold text-gray-900 md:text-4xl">{t('home.popular', 'Beliebte Gerichte')}</h2>
+              <Link href="/menu" className="inline-flex shrink-0 items-center gap-1 self-start text-sm font-medium leading-tight text-primary-600 hover:text-primary-700 sm:text-base">
+                <span>{t('home.all_menu', 'Alle Speisen')}</span>
+                <svg className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                </svg>
+              </Link>
+            </div>
+            <FeaturedProducts
+              preloadedProducts={featuredProducts}
+              preloadedLoading={productsLoading}
+              skipBadgesProvider
+            />
           </div>
         </section>
-      )}
 
-      {/* Featured Products */}
-      <section className="py-12">
-        <div className="container mx-auto px-4">
-          <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <h2 className="min-w-0 text-3xl font-bold text-gray-900 md:text-4xl">{t('home.popular', 'Beliebte Gerichte')}</h2>
-            <Link href="/menu" className="inline-flex shrink-0 items-center gap-1 self-start text-sm font-medium leading-tight text-primary-600 hover:text-primary-700 sm:text-base">
-              <span>{t('home.all_menu', 'Alle Speisen')}</span>
-              <svg className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-              </svg>
-            </Link>
-          </div>
-          <FeaturedProducts />
-        </div>
-      </section>
-
-      {/* Category Products Sections */}
-      {categories.map((category, index) => (
-        <CategorySectionWrapper
-          key={category.slug}
-          category={{
-            id: category._id,
-            name: category.name,
-            slug: category.slug,
-            href: `/category/${category.slug}`,
-            color: categoryColors[index % categoryColors.length]
-          }}
-          t={t}
-        />
-      ))}
+        {/* Category Products Sections */}
+        {categories.map((category, index) => {
+          const catProducts =
+            productsByCategorySlug.get(category.slug) ||
+            productsByCategorySlug.get(`id:${category._id || category.id}`) ||
+            []
+          return (
+            <CategorySectionWrapper
+              key={category.slug}
+              category={{
+                id: category._id,
+                name: category.name,
+                slug: category.slug,
+                href: `/category/${category.slug}`,
+                color: categoryColors[index % categoryColors.length]
+              }}
+              products={catProducts}
+              productsLoading={productsLoading}
+              t={t}
+            />
+          )
+        })}
+      </PromotionBadgesProvider>
 
       {/* Benefits Section */}
       <section className="py-12 bg-white">

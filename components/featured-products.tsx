@@ -6,27 +6,49 @@ import { PromotionBadgesProvider, toBadgeItems } from './promotions/PromotionBad
 import { cachedJson } from '../lib/client-cache';
 import { getProductDisplayPrice } from '../lib/product-pricing';
 
-export function FeaturedProducts() {
-  const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const badgeItems = useMemo(() => toBadgeItems(products), [products]);
+export function FeaturedProducts({
+  preloadedProducts,
+  preloadedLoading,
+  skipBadgesProvider = false,
+}: {
+  preloadedProducts?: any[];
+  preloadedLoading?: boolean;
+  skipBadgesProvider?: boolean;
+} = {}) {
+  const isControlled = preloadedProducts !== undefined || preloadedLoading !== undefined;
+  const [fetchedProducts, setFetchedProducts] = useState<any[]>([]);
+  const [fetchLoading, setFetchLoading] = useState(!isControlled);
+
+  const products = useMemo(
+    () => (isControlled ? (preloadedProducts || []).slice(0, 8) : fetchedProducts),
+    [isControlled, preloadedProducts, fetchedProducts]
+  );
+  const loading = isControlled ? Boolean(preloadedLoading) : fetchLoading;
+  const badgeItems = useMemo(
+    () => (skipBadgesProvider ? [] : toBadgeItems(products)),
+    [products, skipBadgesProvider]
+  );
 
   useEffect(() => {
-    fetchProducts();
-  }, []);
-
-  const fetchProducts = async () => {
-    try {
-      const data = await cachedJson('/api/products?available=true&featured=true&limit=8');
-      if (data.success) {
-        setProducts(data.products.slice(0, 8));
+    if (isControlled) return;
+    let cancelled = false;
+    const fetchProducts = async () => {
+      try {
+        const data = await cachedJson('/api/products?available=true&featured=true&limit=8');
+        if (!cancelled && data.success) {
+          setFetchedProducts(data.products.slice(0, 8));
+        }
+      } catch (error) {
+        console.error('Error:', error);
+      } finally {
+        if (!cancelled) setFetchLoading(false);
       }
-    } catch (error) {
-      console.error('Error:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+    };
+    fetchProducts();
+    return () => {
+      cancelled = true;
+    };
+  }, [isControlled]);
 
   if (loading) {
     return (
@@ -38,11 +60,12 @@ export function FeaturedProducts() {
     );
   }
 
-  return (
-    <PromotionBadgesProvider items={badgeItems}>
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-6 lg:grid-cols-3 xl:grid-cols-4">
-        {products.map((product: any) => (
-          <ProductCard key={product._id} product={{
+  const grid = (
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-6 lg:grid-cols-3 xl:grid-cols-4">
+      {products.map((product: any) => (
+        <ProductCard
+          key={product._id}
+          product={{
             id: product._id,
             name: product.name,
             description: product.description,
@@ -51,10 +74,16 @@ export function FeaturedProducts() {
             image: product.image,
             category: product.category,
             subcategoryId: product.subcategoryId,
-            valentinePromo: product.valentinePromo
-          }} />
-        ))}
-      </div>
-    </PromotionBadgesProvider>
+            valentinePromo: product.valentinePromo,
+          }}
+        />
+      ))}
+    </div>
   );
+
+  if (skipBadgesProvider) {
+    return grid;
+  }
+
+  return <PromotionBadgesProvider items={badgeItems}>{grid}</PromotionBadgesProvider>;
 }

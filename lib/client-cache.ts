@@ -44,7 +44,13 @@ export async function cachedJson<T = any>(url: string, ttlMs = DEFAULT_TTL_MS): 
   if (pending) return pending as Promise<T>;
 
   const request = fetch(url)
-    .then((response) => response.json())
+    .then(async (response) => {
+      const data = await response.json();
+      if (!response.ok || (data && typeof data === 'object' && data.success === false)) {
+        throw new Error((data && data.error) || `HTTP ${response.status}`);
+      }
+      return data;
+    })
     .then((data) => {
       cache.set(url, { at: Date.now(), data });
       return data;
