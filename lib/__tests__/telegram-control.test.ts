@@ -51,6 +51,12 @@ import {
   ctrlItemsEnableAll,
   ctrlMenuMode,
   buildItemsKeyboard,
+  buildIntakeConfirm,
+  setIntake,
+  INTAKE_ASK_OFF,
+  INTAKE_ASK_ON,
+  INTAKE_OFF,
+  INTAKE_ON,
   type BlockState,
 } from '../telegram-control';
 import type { MenuCategoryRow, MenuItemRow, MenuSizeRow } from '../menu-stop/state';
@@ -105,6 +111,13 @@ describe('parseControlAction', () => {
     expect(parseControlAction(CTRL_BLOCK_60)).toEqual({ type: 'block', scope: 'all', minutes: 60 });
     expect(parseControlAction(CTRL_UNBLOCK)).toEqual({ type: 'unblock', scope: 'all' });
     expect(parseControlAction(CTRL_STATUS)).toEqual({ type: 'status', scope: 'all' });
+  });
+
+  it('выключатель приёма: вопрос и «Да» несут целевое состояние', () => {
+    expect(parseControlAction(INTAKE_ASK_OFF)).toEqual({ type: 'intake_ask', disabled: true });
+    expect(parseControlAction(INTAKE_ASK_ON)).toEqual({ type: 'intake_ask', disabled: false });
+    expect(parseControlAction(INTAKE_OFF)).toEqual({ type: 'intake_set', disabled: true });
+    expect(parseControlAction(INTAKE_ON)).toEqual({ type: 'intake_set', disabled: false });
   });
 
   it('стоп-лист: размеры и позиции', () => {
@@ -232,6 +245,60 @@ describe('buildScopeText', () => {
   it('весь приём: заблокирован / активен', () => {
     expect(buildScopeText('all', state({ orders: until }), now)).toContain('ЗАБЛОКИРОВАН');
     expect(buildScopeText('all', state(), now)).toContain('АКТИВЕН');
+  });
+});
+
+describe('выключатель приёма на экранах', () => {
+  const now = new Date('2026-12-31T17:00:00.000Z');
+  const off = state({ intake: { disabled: true, changedAt: '2026-12-31T14:50:00.000Z' } });
+  const buttons = (panel: ReturnType<typeof buildPanel>) =>
+    panel.keyboard.inline_keyboard.flat().map((b) => b.callback_data);
+
+  it('приём включён: первой стоит «Выключить», в тексте статус', () => {
+    const panel = buildPanel({ type: 'root' }, state(), now);
+    expect(panel.text).toContain('Приём заказов: 🟢 включён');
+    expect(panel.keyboard.inline_keyboard[0]).toEqual([
+      { text: '⛔ Выключить приём заказов', callback_data: INTAKE_ASK_OFF },
+    ]);
+  });
+
+  it('приём выключен: с какого времени, кнопка «Включить», ни одного «работает»', () => {
+    const panel = buildPanel({ type: 'root' }, off, now);
+    expect(panel.text).toContain('ПРИЁМ ЗАКАЗОВ ВЫКЛЮЧЕН</b> с 31.12, 15:50');
+    expect(panel.text).not.toContain('🟢');
+    expect(buttons(panel)).toContain(INTAKE_ASK_ON);
+    expect(buttons(panel)).not.toContain(INTAKE_ASK_OFF);
+  });
+
+  it('экран «Весь приём» и экран цеха не обещают, что заказы идут', () => {
+    const all = buildScopeText('all', off, now);
+    expect(all).toContain('ВЫКЛЮЧЕН');
+    expect(all).not.toContain('ПРИЁМ АКТИВЕН');
+    expect(buildScopeText('sushi', off, now)).toContain('Приём заказов выключен');
+  });
+
+  it('вопрос: «Да» в нужную сторону и «Отмена» в корень', () => {
+    expect(buttons(buildIntakeConfirm(true))).toEqual([INTAKE_OFF, CTRL_ROOT]);
+    expect(buildIntakeConfirm(true).text).toContain('Lieferando продолжит принимать');
+    expect(buttons(buildIntakeConfirm(false))).toEqual([INTAKE_ON, CTRL_ROOT]);
+  });
+});
+
+describe('setIntake', () => {
+  const now = new Date('2026-12-31T14:50:00.000Z');
+
+  it('пишет только ключ ordersIntake', async () => {
+    mGet.mockResolvedValue(undefined);
+    const next = { disabled: true, changedAt: now.toISOString() };
+    expect(await setIntake(true, now)).toEqual(next);
+    expect(mSet.mock.calls).toEqual([['ordersIntake', next]]);
+  });
+
+  it('повторное «Да» не сбивает время выключения', async () => {
+    const stored = { disabled: true, changedAt: '2026-12-30T10:00:00.000Z' };
+    mGet.mockResolvedValue(stored);
+    expect(await setIntake(true, now)).toEqual(stored);
+    expect(mSet).not.toHaveBeenCalled();
   });
 });
 
@@ -458,6 +525,8 @@ const makeDeps = (over: Record<string, any> = {}) => ({
         : state({ workshops: { pizza: '', sushi: '', [a.scope]: '2026-07-05T17:30:00.000Z' } })
       : state()
   ),
+  getIntake: vi.fn(async () => ({ disabled: false, changedAt: null })),
+  setIntake: vi.fn(async (disabled: boolean) => ({ disabled, changedAt: '2026-12-31T14:50:00.000Z' })),
   allowedChatId: ALLOWED,
   log: vi.fn(),
   ...over,
@@ -508,6 +577,56 @@ describe('handleControlUpdate', () => {
       ctrlMenu('sushi')
     );
     expect(res).toEqual({ handled: true, reason: 'menu' });
+  });
+
+  it('выключатель приёма: вопрос ничего не пишет', async () => {
+    const deps = makeDeps();
+    const res = await handleControlUpdate(cbUpdate(INTAKE_ASK_OFF), deps);
+    expect(deps.setIntake).not.toHaveBeenCalled();
+    expect((deps.editPanel as any).mock.calls[0][2]).toEqual(buildIntakeConfirm(true));
+    expect(res).toEqual({ handled: true, reason: 'intake' });
+  });
+
+  it('выключатель приёма: «Да» пишет и возвращает корень с кнопкой «Включить»', async () => {
+    const deps = makeDeps();
+    const res = await handleControlUpdate(cbUpdate(INTAKE_OFF), deps);
+    expect(deps.setIntake).toHaveBeenCalledWith(true);
+    expect(deps.applyAction).not.toHaveBeenCalled();
+    expect(deps.answerCallbackQuery).toHaveBeenCalledWith('cb1', '⛔ Приём заказов выключен');
+    const panel = (deps.editPanel as any).mock.calls[0][2];
+    expect(panel.text).toContain('ПРИЁМ ЗАКАЗОВ ВЫКЛЮЧЕН');
+    expect(panel.keyboard.inline_keyboard[0][0].callback_data).toBe(INTAKE_ASK_ON);
+    expect(res).toEqual({ handled: true, reason: 'intake' });
+  });
+
+  it('выключатель приёма из чужого чата: не пишем', async () => {
+    const deps = makeDeps();
+    const res = await handleControlUpdate(cbUpdate(INTAKE_OFF, 12345), deps);
+    expect(deps.setIntake).not.toHaveBeenCalled();
+    expect(res).toEqual({ handled: false, reason: 'wrong_chat' });
+  });
+
+  it('выключатель приёма: сбой записи → error, экран не трогаем', async () => {
+    const deps = makeDeps({
+      setIntake: vi.fn(async () => {
+        throw new Error('DB down');
+      }),
+    });
+    const res = await handleControlUpdate(cbUpdate(INTAKE_OFF), deps);
+    expect(deps.answerCallbackQuery).toHaveBeenCalledWith('cb1', 'Ошибка сохранения');
+    expect(deps.editPanel).not.toHaveBeenCalled();
+    expect(res).toEqual({ handled: false, reason: 'error' });
+  });
+
+  it('«Разблокировать» при выключенном приёме: тост не обещает, что открыто', async () => {
+    const deps = makeDeps({ getIntake: vi.fn(async () => ({ disabled: true, changedAt: null })) });
+    await handleControlUpdate(cbUpdate(ctrlUnblock('all')), deps);
+    expect(deps.setIntake).not.toHaveBeenCalled();
+    expect(deps.answerCallbackQuery).toHaveBeenCalledWith(
+      'cb1',
+      '⛔ Приём заказов выключен — включите на главном экране'
+    );
+    expect((deps.editPanel as any).mock.calls[0][2].text).not.toContain('ПРИЁМ АКТИВЕН');
   });
 
   it('чужой чат: отклоняем, applyAction НЕ вызывается', async () => {
@@ -867,6 +986,25 @@ describe('handleControlUpdate', () => {
 // --- живая обвязка вебхука -----------------------------------------------------
 
 describe('processControlUpdate', () => {
+  it('«Да, выключить» доходит до ключа ordersIntake, storeSettings не трогает', async () => {
+    mGet.mockResolvedValue(undefined);
+    const fetchMock = vi.fn(async () => ({ json: async () => ({ ok: true, result: true }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const res = await processControlUpdate(cbUpdate(INTAKE_OFF), {
+        botToken: 'token',
+        chatId: ALLOWED,
+        webhookSecret: '',
+      });
+      expect(res).toEqual({ handled: true, reason: 'intake' });
+      expect(mSet.mock.calls).toEqual([
+        ['ordersIntake', { disabled: true, changedAt: expect.any(String) }],
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('прокидывает очередь Lieferando: кнопка размера → requestLieferandoCommand', async () => {
     const row: MenuSizeRow = { id: 's36', name: '36 cm', label: '', active: false, botStop: { until: null } };
     (buildMenuStopPort as unknown as ReturnType<typeof vi.fn>).mockReturnValue({

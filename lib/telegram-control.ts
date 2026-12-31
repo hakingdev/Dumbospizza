@@ -18,6 +18,11 @@
  *   - клиент:  app/api/kitchen/blocks        (что сейчас на паузе)
  *   - админка: app/admin/settings/page.tsx   (та же запись now+minutes)
  *
+ * Кнопка «⛔ Выключить приём заказов» на корневом экране — бессрочный выключатель
+ * из админки (ключ `ordersIntake`, lib/orders/intake): сильнее всех пауз, сам не
+ * включится. Переключается через экран-вопрос, чтобы не сработать от случайного
+ * касания. Паузы выше его не трогают, Lieferando он не останавливает.
+ *
  * Экраны «🍕 Размеры» и «📋 Позиции» — стоп-лист сайта (lib/menu-stop): те же
  * флаги, что админка и POS (библиотека размеров `active`, товар `available`),
  * тем же нажатием — команда агенту Lieferando (dep queueLieferando). Режим
@@ -57,6 +62,7 @@ import {
   type MenuStopPort,
 } from './menu-stop/state';
 import { buildMenuStopPort } from './menu-stop/service';
+import { ORDERS_INTAKE_KEY, readOrdersIntake, type OrdersIntake } from './orders/intake';
 import {
   EMPTY_WORKSHOP_BLOCKS,
   WORKSHOPS,
@@ -89,6 +95,12 @@ export const ctrlBlock = (scope: ControlScope, minutes: 30 | 60) =>
   `ctrl_${scope}_block_${minutes}`;
 export const ctrlUnblock = (scope: ControlScope) => `ctrl_${scope}_unblock`;
 export const ctrlStatus = (scope: ControlScope) => `ctrl_${scope}_status`;
+
+// Бессрочный выключатель приёма: вопрос → «Да». В callback — ЦЕЛЕВОЕ состояние.
+export const INTAKE_ASK_OFF = 'ctrl_intake_ask_off';
+export const INTAKE_ASK_ON = 'ctrl_intake_ask_on';
+export const INTAKE_OFF = 'ctrl_intake_off';
+export const INTAKE_ON = 'ctrl_intake_on';
 
 // Кнопки экрана Lieferando (выключение позиций MakiLove в Partner Hub).
 // Выполняет не сервер, а агент на кассовом ПК — см. lib/lieferando-makilove.ts.
@@ -145,6 +157,8 @@ export type ControlAction =
   | { type: 'status'; scope: ControlScope }
   | { type: 'menu'; scope: ControlScope }
   | { type: 'root' }
+  | { type: 'intake_ask'; disabled: boolean }
+  | { type: 'intake_set'; disabled: boolean }
   | { type: 'lief_menu' }
   | { type: 'lief_status' }
   | { type: 'lief_toggle'; action: LieferandoAction }
@@ -180,6 +194,7 @@ export type ControlResult = {
     | 'unblocked'
     | 'status'
     | 'menu'
+    | 'intake'
     | 'lieferando'
     | 'menu_stop'
     | 'panel'
@@ -193,6 +208,8 @@ export interface BlockState {
   /** storeSettings.ordersBlockedUntil ('' = приём открыт) */
   orders: string;
   workshops: WorkshopBlocks;
+  /** Бессрочный выключатель (ключ ordersIntake); нет поля — приём включён. */
+  intake?: OrdersIntake;
 }
 
 export const EMPTY_BLOCK_STATE: BlockState = {
@@ -238,6 +255,14 @@ export function parseControlAction(data: unknown): ControlAction | null {
       return { type: 'status', scope: 'all' };
     case CTRL_ROOT:
       return { type: 'root' };
+    case INTAKE_ASK_OFF:
+      return { type: 'intake_ask', disabled: true };
+    case INTAKE_ASK_ON:
+      return { type: 'intake_ask', disabled: false };
+    case INTAKE_OFF:
+      return { type: 'intake_set', disabled: true };
+    case INTAKE_ON:
+      return { type: 'intake_set', disabled: false };
     case LIEF_MENU:
       return { type: 'lief_menu' };
     case LIEF_STATUS:
@@ -366,6 +391,19 @@ export async function applyBlockAction(
   return next;
 }
 
+export async function getIntake(): Promise<OrdersIntake> {
+  return readOrdersIntake(await getSetting(ORDERS_INTAKE_KEY));
+}
+
+/** Переключает приём. Уже в нужном состоянии — не пишет, чтобы не сбить «выключен с …». */
+export async function setIntake(disabled: boolean, now: Date = new Date()): Promise<OrdersIntake> {
+  const current = await getIntake();
+  if (current.disabled === disabled) return current;
+  const next: OrdersIntake = { disabled, changedAt: now.toISOString() };
+  await setSetting(ORDERS_INTAKE_KEY, next);
+  return next;
+}
+
 // --- рендер панели -------------------------------------------------------------
 
 function formatTime(d: Date, timeZone = TZ): string {
@@ -390,6 +428,25 @@ function formatTimeSec(d: Date, timeZone = TZ): string {
   }).format(d);
 }
 
+/** «⛔ ПРИЁМ ЗАКАЗОВ ВЫКЛЮЧЕН с 31.12, 15:49» — дата нужна: стоп живёт сутками. */
+function intakeOffText(intake: OrdersIntake, timeZone: string): string {
+  const since = intake.changedAt ? new Date(intake.changedAt) : null;
+  const sinceLabel =
+    since && !isNaN(since.getTime())
+      ? ` с ${new Intl.DateTimeFormat('ru-RU', {
+          day: '2-digit',
+          month: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          timeZone,
+        }).format(since)}`
+      : '';
+  return (
+    `⛔ <b>ПРИЁМ ЗАКАЗОВ ВЫКЛЮЧЕН</b>${sinceLabel}\n` +
+    'Сайт и приложение не принимают заказы, пока приём не включат на главном экране бота или в админке.'
+  );
+}
+
 /** «🔴 стоп до 19:40» / «🟢 работает» для строки статуса. */
 function statusLabel(until: string, now: Date, timeZone: string): string {
   return isBlockActive(until, now)
@@ -402,9 +459,14 @@ export interface ControlPanel {
   keyboard: { inline_keyboard: Array<Array<{ text: string; callback_data: string }>> };
 }
 
-export function buildRootKeyboard(): ControlPanel['keyboard'] {
+export function buildRootKeyboard(intake?: OrdersIntake): ControlPanel['keyboard'] {
   return {
     inline_keyboard: [
+      [
+        intake?.disabled
+          ? { text: '🟢 Включить приём заказов', callback_data: INTAKE_ASK_ON }
+          : { text: '⛔ Выключить приём заказов', callback_data: INTAKE_ASK_OFF },
+      ],
       ...WORKSHOP_IDS.map((id) => [{ text: SCOPE_LABELS[id], callback_data: ctrlMenu(id) }]),
       [{ text: SCOPE_LABELS.all, callback_data: ctrlMenu('all') }],
       [
@@ -414,6 +476,27 @@ export function buildRootKeyboard(): ControlPanel['keyboard'] {
       [{ text: '🛵 Lieferando MakiLove', callback_data: LIEF_MENU }],
       [{ text: '🔄 Обновить', callback_data: CTRL_ROOT }],
     ],
+  };
+}
+
+/** Вопрос перед переключением приёма: `disabled` — состояние, которое наступит. */
+export function buildIntakeConfirm(disabled: boolean): ControlPanel {
+  return {
+    text: disabled
+      ? '⛔ <b>Точно выключить приём заказов?</b>\n\n' +
+        'Никто не сможет заказать на сайте и в приложении, пока приём не включат обратно. Само не включится.\n' +
+        'Lieferando продолжит принимать заказы.'
+      : '🟢 <b>Включить приём заказов?</b>\n\nСайт и приложение снова начнут принимать заказы по графику работы.',
+    keyboard: {
+      inline_keyboard: [
+        [
+          disabled
+            ? { text: '⛔ Да, выключить', callback_data: INTAKE_OFF }
+            : { text: '🟢 Да, включить', callback_data: INTAKE_ON },
+          { text: 'Отмена', callback_data: CTRL_ROOT },
+        ],
+      ],
+    },
   };
 }
 
@@ -439,9 +522,13 @@ export function buildRootText(
   now: Date = new Date(),
   timeZone = TZ
 ): string {
+  const header = '🛑 <b>Управление приёмом заказов</b>';
+  // Статусы пауз рядом с выключенным приёмом врали бы: «🟢 работает».
+  if (state.intake?.disabled) return [header, '', intakeOffText(state.intake, timeZone)].join('\n');
   const lines = [
-    '🛑 <b>Управление приёмом заказов</b>',
+    header,
     '',
+    ...(isBlockActive(state.orders, now) ? [] : ['Приём заказов: 🟢 включён']),
     `${SCOPE_LABELS.all} — ${statusLabel(state.orders, now, timeZone)}`,
     ...WORKSHOP_IDS.map(
       (id) => `${SCOPE_LABELS[id]} — ${statusLabel(state.workshops[id], now, timeZone)}`
@@ -468,9 +555,11 @@ export function buildScopeText(
   const header = `${SCOPE_LABELS[scope]}`;
 
   if (scope === 'all') {
-    const body = active
-      ? `🔴 <b>ПРИЁМ ЗАБЛОКИРОВАН</b> до ${formatTime(new Date(until), timeZone)}\nНовые заказы отклоняются.`
-      : '🟢 <b>ПРИЁМ АКТИВЕН</b>\nЗаказы принимаются.';
+    const body = state.intake?.disabled
+      ? `${intakeOffText(state.intake, timeZone)}\nКнопки ниже — только пауза по таймеру, приём они не включают.`
+      : active
+        ? `🔴 <b>ПРИЁМ ЗАБЛОКИРОВАН</b> до ${formatTime(new Date(until), timeZone)}\nНовые заказы отклоняются.`
+        : '🟢 <b>ПРИЁМ АКТИВЕН</b>\nЗаказы принимаются.';
     const workshopLines = WORKSHOP_IDS.map(
       (id) => `${SCOPE_LABELS[id]} — ${statusLabel(state.workshops[id], now, timeZone)}`
     ).join('\n');
@@ -484,9 +573,11 @@ export function buildScopeText(
   const siblings = other
     .map((id) => `${SCOPE_LABELS[id]} — ${statusLabel(state.workshops[id], now, timeZone)}`)
     .join('\n');
-  const globalHint = isBlockActive(state.orders, now)
-    ? '⚠️ Сейчас остановлен весь приём — цех всё равно ничего не получит.'
-    : '';
+  const globalHint = state.intake?.disabled
+    ? '⛔ Приём заказов выключен — цех ничего не получит.'
+    : isBlockActive(state.orders, now)
+      ? '⚠️ Сейчас остановлен весь приём — цех всё равно ничего не получит.'
+      : '';
   return [`<b>${header}</b>`, '', body, '', siblings, globalHint]
     .filter((line) => line !== '')
     .join('\n');
@@ -772,7 +863,7 @@ export function buildPanel(
   timeZone = TZ
 ): ControlPanel {
   if (view.type === 'root') {
-    return { text: buildRootText(state, now, timeZone), keyboard: buildRootKeyboard() };
+    return { text: buildRootText(state, now, timeZone), keyboard: buildRootKeyboard(state.intake) };
   }
   if (view.type === 'lieferando') {
     return {
@@ -826,9 +917,14 @@ function liefAgentToast(lief: LieferandoState, now: Date = new Date()): string {
 /** Короткий toast для answerCallbackQuery. */
 function toastFor(action: ControlAction, state: BlockState, now: Date = new Date()): string {
   if (action.type === 'root' || action.type === 'menu') return '';
+  if (action.type === 'intake_ask' || action.type === 'intake_set') return '';
   if (action.type === 'lief_menu' || action.type === 'lief_status' || action.type === 'lief_toggle')
     return '';
   if (isMenuStopAction(action)) return '';
+  // Сняли паузу или обновили статус, но приём выключен целиком — «открыт» было бы неправдой.
+  if (state.intake?.disabled && action.type !== 'block') {
+    return '⛔ Приём заказов выключен — включите на главном экране';
+  }
   const until = untilForScope(state, action.scope);
   const what = action.scope === 'all' ? 'Приём' : WORKSHOPS[action.scope].ru;
   if (action.type === 'block' && until) {
@@ -992,6 +1088,9 @@ export interface ControlDeps {
   sendPanel: (chatId: number | string, panel: ControlPanel) => PromiseLike<unknown>;
   getBlockState: () => PromiseLike<Record<string, any>>;
   applyAction: (action: ControlAction, now?: Date) => PromiseLike<BlockState>;
+  /** Бессрочный выключатель приёма — общий с админкой. */
+  getIntake: () => PromiseLike<OrdersIntake>;
+  setIntake: (disabled: boolean) => PromiseLike<OrdersIntake>;
   /** Экран Lieferando (опционально — без них кнопка отвечает «не настроено»). */
   getLieferandoState?: () => PromiseLike<LieferandoState>;
   requestLieferandoToggle?: (action: LieferandoAction) => PromiseLike<LieferandoState>;
@@ -1017,6 +1116,10 @@ export async function handleControlUpdate(
   deps: ControlDeps
 ): Promise<ControlResult> {
   const log = deps.log || ((...a: any[]) => console.log('[tg-control]', ...a));
+  const readState = async (): Promise<BlockState> => {
+    const [settings, intake] = await Promise.all([deps.getBlockState(), deps.getIntake()]);
+    return { ...readBlockState(settings), intake };
+  };
 
   // 1) Нажатие кнопки панели
   if (update?.callback_query) {
@@ -1113,13 +1216,49 @@ export async function handleControlUpdate(
       return { handled: true, reason: 'menu_stop' };
     }
 
+    // Выключатель приёма: вопрос ничего не пишет, «Да» пишет и возвращает в корень.
+    if (action.type === 'intake_ask' || action.type === 'intake_set') {
+      let panel: ControlPanel;
+      try {
+        if (action.type === 'intake_ask') {
+          panel = buildIntakeConfirm(action.disabled);
+        } else {
+          // Запись — последней: сбой чтения не должен выглядеть как «не сохранилось».
+          const blocks = readBlockState(await deps.getBlockState());
+          panel = buildPanel({ type: 'root' }, { ...blocks, intake: await deps.setIntake(action.disabled) });
+        }
+      } catch (e) {
+        log('intake action failed', (e as Error)?.message);
+        await ack('Ошибка сохранения');
+        return { handled: false, reason: 'error' };
+      }
+      await ack(
+        action.type === 'intake_ask'
+          ? undefined
+          : action.disabled
+            ? '⛔ Приём заказов выключен'
+            : '🟢 Приём заказов включён'
+      );
+      const messageId = cbq?.message?.message_id;
+      if (messageId != null) {
+        try {
+          await deps.editPanel(chatId, messageId, panel);
+        } catch (e) {
+          log('editPanel failed', (e as Error)?.message);
+        }
+      }
+      return { handled: true, reason: 'intake' };
+    }
+
     // Навигация (⬅️ Назад / открыть цех) ничего не пишет — только перерисовка.
     let state: BlockState;
     try {
-      state =
-        action.type === 'root' || action.type === 'menu'
-          ? readBlockState(await deps.getBlockState())
-          : await deps.applyAction(action);
+      if (action.type === 'root' || action.type === 'menu') {
+        state = await readState();
+      } else {
+        const intake = await deps.getIntake();
+        state = { ...(await deps.applyAction(action)), intake };
+      }
     } catch (e) {
       log('applyAction failed', (e as Error)?.message);
       await ack('Ошибка сохранения');
@@ -1165,7 +1304,7 @@ export async function handleControlUpdate(
       log('command from foreign chat', chatId);
       return { handled: false, reason: 'wrong_chat' };
     }
-    const state = readBlockState(await deps.getBlockState());
+    const state = await readState();
     try {
       await deps.sendPanel(chatId, buildPanel({ type: 'root' }, state));
     } catch (e) {
@@ -1218,6 +1357,8 @@ export async function processControlUpdate(
     getBlockState: () =>
       getSetting<Record<string, any>>(STORE_SETTINGS_KEY, {}).then((v) => v || {}),
     applyAction: (action) => applyBlockAction(action),
+    getIntake: () => getIntake(),
+    setIntake: (disabled) => setIntake(disabled),
     getLieferandoState: () => getLieferandoState(),
     requestLieferandoToggle: (action) => requestLieferandoToggle(action),
     menu: buildMenuStopPort(),
