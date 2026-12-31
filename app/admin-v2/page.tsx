@@ -32,6 +32,7 @@ import {
   btnSuccess,
   btnPrimary,
 } from '../../components/admin-v2/ui';
+import { OrdersIntakeCard, useOrdersIntake } from '../../components/admin-v2/orders-intake-card';
 import { ADMIN_V2_BASE } from '../../components/admin-v2/nav';
 import { formatRanges, getOrderHoursState, resolveWeeklySchedule } from '../../lib/opening-schedule';
 
@@ -247,6 +248,8 @@ export default function AdminV2HomePage() {
   const blockedUntil = settings?.ordersBlockedUntil ? new Date(settings.ordersBlockedUntil) : null;
   const isBlocked = !!blockedUntil && blockedUntil.getTime() > Date.now();
 
+  const intake = useOrdersIntake();
+
   const newOrders = activeOrders.filter((order) => order.status === 'new');
 
   // Звук при появлении нового заказа (настройка — в «Настройках»)
@@ -289,6 +292,8 @@ export default function AdminV2HomePage() {
     ? 'СТАТУС СМЕНЫ НЕИЗВЕСТЕН — НАСТРОЙКИ НЕ ЗАГРУЗИЛИСЬ'
     : !settings
       ? 'ЗАГРУЗКА…'
+      : intake.intake?.disabled
+        ? 'ПРИЁМ ЗАКАЗОВ ВЫКЛЮЧЕН'
       : isBlocked
         ? `ПРИЁМ ПРИОСТАНОВЛЕН ДО ${timeHHmm(blockedUntil!)}`
         : todayRanges && !todayRanges.length
@@ -350,6 +355,8 @@ export default function AdminV2HomePage() {
           onRetry={feed.reload}
         />
       )}
+
+      <OrdersIntakeCard state={intake} />
 
       {/* Статус смены: мобилка — градиентный hero (01), десктоп — светлый баннер (D1) */}
       <div

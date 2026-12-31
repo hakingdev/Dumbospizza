@@ -23,6 +23,7 @@ import { useLanguage } from '../../../lib/contexts/LanguageContext'
 import { loadTranslation } from '../../../lib/i18n'
 import { evaluateOrderHours } from '../../../lib/opening-schedule'
 import { useKitchenBlocks } from '../../../lib/contexts/KitchenBlocksContext'
+import { ORDERS_DISABLED_CODE, ORDERS_DISABLED_MESSAGE } from '../../../lib/orders/intake'
 import { scheduleClosedCartMessage } from '../../../lib/categories/availability'
 import { ScheduleClosedItemNote } from '../../../components/cart/ScheduleClosedNotice'
 import { SoldOutItemNote, SoldOutSummary } from '../../../components/cart/SoldOutNotice'
@@ -213,7 +214,7 @@ export default function CheckoutPage() {
   // размер): помечаем именно их, пока гость не уберёт их из корзины.
   const [serverRejectedLines, setServerRejectedLines] = useState<Record<string, SoldOutReason>>({})
   // Остановленные цеха (стоп-бот) — общее состояние витрины, одно на всё приложение.
-  const { blockedWorkshopsForItems, messageFor: kitchenMessageFor, scheduleClosureFor, scheduleClosuresForItems, soldOutReasonFor, soldOutLinesIn } = useKitchenBlocks()
+  const { blockedWorkshopsForItems, messageFor: kitchenMessageFor, scheduleClosureFor, scheduleClosuresForItems, soldOutReasonFor, soldOutLinesIn, ordersDisabled, markOrdersDisabled } = useKitchenBlocks()
   const deliveryFacts = useDeliveryFacts()
 
   // Meta Pixel: начало оформления — один раз, когда корзина гидратирована и не пуста
@@ -416,6 +417,14 @@ export default function CheckoutPage() {
 
       const now = new Date()
 
+      // Приём выключен в админке до ручного включения — сильнее всего остального.
+      if (ordersDisabled) {
+        setOrderBlocked(true)
+        setOrderBlockKind('global')
+        setOrderBlockMessage(ORDERS_DISABLED_MESSAGE)
+        return
+      }
+
       // Цех из корзины стоит — его сообщение точнее глобального И знает свой
       // срок: при «весь приём 10 мин + суши 30 мин» обещать 10 минут нельзя.
       if (blockedWorkshopsInCart.length > 0) {
@@ -469,7 +478,7 @@ export default function CheckoutPage() {
     evaluateOrderBlock()
     const interval = setInterval(evaluateOrderBlock, 60 * 1000)
     return () => clearInterval(interval)
-  }, [orderSettings, blockedWorkshopsInCart, kitchenMessageFor, closedWindowsInCart, soldOutLinesInCart])
+  }, [ordersDisabled, orderSettings, blockedWorkshopsInCart, kitchenMessageFor, closedWindowsInCart, soldOutLinesInCart])
   
   // Sync local state with cart context (only when values actually change)
   useEffect(() => {
@@ -1049,6 +1058,7 @@ export default function CheckoutPage() {
       console.log('Order response:', data)
       
       if (!response.ok || !data.success) {
+        if (data.code === ORDERS_DISABLED_CODE) markOrdersDisabled()
         // Стоп-лист сработал на сервере (403 unavailableProductIds / 400 про
         // размер): помечаем именно эти строки, а не только общий текст ошибки.
         const rejectedLines = linesFromOrderRejection(state.items, response.status, data)

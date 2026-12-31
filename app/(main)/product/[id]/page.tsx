@@ -79,7 +79,7 @@ export default function ProductPage() {
   const productId = params.id as string;
   const router = useRouter();
   const { addItem } = useCart();
-  const { blockedWorkshopFor, messageFor, showNotice, scheduleClosureFor, showScheduleNotice } = useKitchenBlocks();
+  const { blockedWorkshopFor, messageFor, showNotice, scheduleClosureFor, showScheduleNotice, ordersDisabled, showOrdersDisabledNotice } = useKitchenBlocks();
   const { language } = useLanguage();
   const [t, setT] = useState<any>(() => (k: string, fallback?: string) => fallback ?? k);
   
@@ -247,6 +247,11 @@ export default function ProductPage() {
     if (!product) return;
     const addButton = e.currentTarget;
 
+    // Приём заказов выключен в админке — в корзину ничего не кладём.
+    if (ordersDisabled) {
+      showOrdersDisabledNotice();
+      return;
+    }
     // Цех позиции остановлен — в корзину не кладём, объясняем почему.
     if (blockedWorkshop) {
       showNotice([blockedWorkshop]);

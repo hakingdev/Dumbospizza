@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { Sparkles, Ticket, X } from 'lucide-react';
 import { getActivePromotions, trackPromotionEvent } from '../../lib/api-client';
 import { useCart } from '../../lib/contexts/CartContext';
+import { useKitchenBlocks } from '../../lib/contexts/KitchenBlocksContext';
 import { SafeImage } from '../SafeImage';
 import { formatPromoDate } from '../../lib/format-date';
 import { Ps5ProgressBar } from '../ps5-promo/Ps5ProgressBar';
@@ -44,6 +45,7 @@ export default function PromotionsModal() {
   const pathname = usePathname();
   const prevPathnameRef = useRef(pathname);
   const { state } = useCart();
+  const { ordersDisabled } = useKitchenBlocks();
   const [open, setOpen] = useState(false);
   const [promotions, setPromotions] = useState<any[]>([]);
   const [ps5Promo, setPs5Promo] = useState<PublicCampaignProgress | null>(null);
@@ -125,6 +127,8 @@ export default function PromotionsModal() {
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
+  // Заказать нельзя — акции не рекламируем поверх сообщения о закрытии.
+  if (ordersDisabled) return null;
   if (!open || (promotions.length === 0 && !ps5Promo)) return null;
 
   const ps5HeroImg =

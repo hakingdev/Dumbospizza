@@ -2,6 +2,11 @@ import { NextResponse } from 'next/server';
 import { connectToDatabase } from '../../../../../lib/models';
 import { Promotion } from '../../../../../lib/models/promotion.model';
 import { getSetting } from '../../../../../lib/settings';
+import {
+  ORDERS_DISABLED_MESSAGE,
+  ORDERS_INTAKE_KEY,
+  readOrdersIntake,
+} from '../../../../../lib/orders/intake';
 import { toPromotionPublicView } from '../../../../../lib/promotions/serialize';
 import { isPromotionEffectivelyActive } from '../../../../../lib/promotions/status';
 import { formatMinutesAsHHmm } from '../../../../../lib/order-acceptance-hours';
@@ -68,7 +73,10 @@ export async function GET() {
     let acceptingOrders = true;
     let ordersClosedMessage: string | null = null;
 
-    if (blockedUntil && blockedUntil.getTime() > now.getTime()) {
+    if (readOrdersIntake(await getSetting(ORDERS_INTAKE_KEY)).disabled) {
+      acceptingOrders = false;
+      ordersClosedMessage = ORDERS_DISABLED_MESSAGE;
+    } else if (blockedUntil && blockedUntil.getTime() > now.getTime()) {
       acceptingOrders = false;
       // {minutes}/@ и {time} в тексте из админки.
       ordersClosedMessage = formatBlockTemplate(blockReason, blockedUntil.toISOString(), now);

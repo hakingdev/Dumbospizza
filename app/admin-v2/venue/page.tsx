@@ -21,6 +21,7 @@ import {
   btnOutline,
   btnPrimary,
 } from '../../../components/admin-v2/ui';
+import { OrdersIntakeCard, useOrdersIntake } from '../../../components/admin-v2/orders-intake-card';
 import { WeeklyScheduleEditor } from '../../../components/admin-v2/weekly-schedule-editor';
 import { getNowMinutesInTimeZone } from '../../../lib/order-acceptance-hours';
 import {
@@ -95,6 +96,7 @@ function Field({
 export default function VenuePage() {
   const store = useStoreSettings();
   const zonesState = useDeliveryZones();
+  const intake = useOrdersIntake();
   const [busyZone, setBusyZone] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [pauseBusy, setPauseBusy] = useState(false);
@@ -306,57 +308,64 @@ export default function VenuePage() {
         </button>
       </div>
 
+      {/* Полный стоп до ручного включения; пауза ниже — короткая, по таймеру */}
+      <OrdersIntakeCard state={intake} />
+
       {/* Приём заказов: мобилка — карточка с тумблером, десктоп — статус-баннер (D4) */}
-      <Card className="flex items-center gap-3 p-4 lg:hidden">
-        <span
-          className="h-2 w-2 flex-none rounded-full"
-          style={{ background: isBlocked ? '#D42A47' : '#15803D' }}
-        />
-        <div className="min-w-0 flex-1">
-          <div className="text-base font-bold leading-6 text-gray-900">
-            {isBlocked
-              ? `Приём приостановлен до ${timeHHmm(blockedUntil!)}`
-              : 'Приём заказов включён'}
+      {!intake.intake?.disabled && (
+        <>
+          <Card className="flex items-center gap-3 p-4 lg:hidden">
+            <span
+              className="h-2 w-2 flex-none rounded-full"
+              style={{ background: isBlocked ? '#D42A47' : '#15803D' }}
+            />
+            <div className="min-w-0 flex-1">
+              <div className="text-base font-bold leading-6 text-gray-900">
+                {isBlocked
+                  ? `Приём приостановлен до ${timeHHmm(blockedUntil!)}`
+                  : 'Приём заказов включён'}
+              </div>
+              <div className="text-sm leading-5 text-gray-600">
+                {isBlocked
+                  ? store.settings?.ordersBlockedReason || 'Пауза, включится автоматически'
+                  : hoursLine}
+              </div>
+            </div>
+            <Toggle
+              on={!isBlocked}
+              busy={pauseBusy}
+              label={isBlocked ? 'Возобновить приём' : 'Приостановить приём'}
+              onChange={handlePauseToggle}
+            />
+          </Card>
+          <div
+            className={`hidden items-center gap-6 rounded-2xl border px-6 py-5 lg:flex ${
+              isBlocked ? 'border-[#D42A47] bg-[#FDE6E7]' : 'border-[#15803D] bg-[#DCFCE7]'
+            }`}
+          >
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="text-lg font-bold leading-6 text-gray-900">
+                {isBlocked
+                  ? `Приём приостановлен до ${timeHHmm(blockedUntil!)}`
+                  : 'Приём заказов включён'}
+              </span>
+              <span className="text-sm leading-5 text-gray-600">
+                {isBlocked
+                  ? store.settings?.ordersBlockedReason || 'Пауза, включится автоматически'
+                  : hoursLine}
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={pauseBusy}
+              onClick={handlePauseToggle}
+              className={`${btnOutline} h-10 min-w-[96px] flex-none px-4 text-base`}
+            >
+              {isBlocked ? 'Возобновить приём' : 'Приостановить приём'}
+            </button>
           </div>
-          <div className="text-sm leading-5 text-gray-600">
-            {isBlocked
-              ? store.settings?.ordersBlockedReason || 'Пауза, включится автоматически'
-              : hoursLine}
-          </div>
-        </div>
-        <Toggle
-          on={!isBlocked}
-          busy={pauseBusy}
-          label={isBlocked ? 'Возобновить приём' : 'Приостановить приём'}
-          onChange={handlePauseToggle}
-        />
-      </Card>
-      <div
-        className={`hidden items-center gap-6 rounded-2xl border px-6 py-5 lg:flex ${
-          isBlocked ? 'border-[#D42A47] bg-[#FDE6E7]' : 'border-[#15803D] bg-[#DCFCE7]'
-        }`}
-      >
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-lg font-bold leading-6 text-gray-900">
-            {isBlocked
-              ? `Приём приостановлен до ${timeHHmm(blockedUntil!)}`
-              : 'Приём заказов включён'}
-          </span>
-          <span className="text-sm leading-5 text-gray-600">
-            {isBlocked
-              ? store.settings?.ordersBlockedReason || 'Пауза, включится автоматически'
-              : hoursLine}
-          </span>
-        </div>
-        <button
-          type="button"
-          disabled={pauseBusy}
-          onClick={handlePauseToggle}
-          className={`${btnOutline} h-10 min-w-[96px] flex-none px-4 text-base`}
-        >
-          {isBlocked ? 'Возобновить приём' : 'Приостановить приём'}
-        </button>
-      </div>
+        </>
+      )}
 
       {/* Сезонное оформление витрины: переключается сразу, режимы взаимоисключающие */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2 lg:gap-6">

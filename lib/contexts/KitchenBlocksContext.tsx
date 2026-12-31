@@ -81,6 +81,14 @@ interface KitchenBlocksValue {
   soldOutReasonFor: (item: SoldOutLineItem) => SoldOutReason | null;
   /** Строки корзины, которые сервер отклонит (товар снят или размер выключен). */
   soldOutLinesIn: <T extends SoldOutLineItem>(items: readonly T[]) => SoldOutLine<T>[];
+  /** Приём заказов выключен в админке — заказать нельзя ничего. */
+  ordersDisabled: boolean;
+  ordersDisabledNoticeOpen: boolean;
+  /** Попап «сегодня заказы не принимаем» (components/OrdersDisabledModal). */
+  showOrdersDisabledNotice: () => void;
+  closeOrdersDisabledNotice: () => void;
+  /** Сервер отклонил заказ раньше, чем дошёл очередной опрос. */
+  markOrdersDisabled: () => void;
 }
 
 const NOOP_VALUE: KitchenBlocksValue = {
@@ -97,6 +105,11 @@ const NOOP_VALUE: KitchenBlocksValue = {
   isSizeInactive: () => false,
   soldOutReasonFor: () => null,
   soldOutLinesIn: () => [],
+  ordersDisabled: false,
+  ordersDisabledNoticeOpen: false,
+  showOrdersDisabledNotice: () => {},
+  closeOrdersDisabledNotice: () => {},
+  markOrdersDisabled: () => {},
 };
 
 const KitchenBlocksContext = createContext<KitchenBlocksValue>(NOOP_VALUE);
@@ -114,6 +127,8 @@ interface BlocksState {
   blocks: WorkshopBlocks;
   /** Глобальный стоп приёма ('' — приём открыт). Он сильнее цехов. */
   ordersBlockedUntil: string;
+  /** Приём выключен в админке до ручного включения. */
+  ordersDisabled: boolean;
   messageTemplate: string | null;
   categoryHours: CategoryHours;
   /** Стоп-лист позиций и размеров (все, не только выключенные ботом). */
@@ -125,6 +140,7 @@ const EMPTY_STATE: BlocksState = {
   blockedCategories: {},
   blocks: { ...EMPTY_WORKSHOP_BLOCKS },
   ordersBlockedUntil: '',
+  ordersDisabled: false,
   messageTemplate: null,
   categoryHours: EMPTY_CATEGORY_HOURS,
   soldOut: EMPTY_SOLD_OUT,
@@ -136,6 +152,13 @@ export function KitchenBlocksProvider({ children }: { children: ReactNode }) {
   const [now, setNow] = useState<Date>(() => new Date());
   const [notice, setNotice] = useState<WorkshopId[] | null>(null);
   const [scheduleNotice, setScheduleNotice] = useState<CategoryWindow | null>(null);
+  const [ordersDisabledNoticeOpen, setOrdersDisabledNoticeOpen] = useState(false);
+  const showOrdersDisabledNotice = useCallback(() => setOrdersDisabledNoticeOpen(true), []);
+  const closeOrdersDisabledNotice = useCallback(() => setOrdersDisabledNoticeOpen(false), []);
+  const markOrdersDisabled = useCallback(() => {
+    setState((prev) => ({ ...prev, ordersDisabled: true }));
+    setOrdersDisabledNoticeOpen(true);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -149,6 +172,7 @@ export function KitchenBlocksProvider({ children }: { children: ReactNode }) {
           blockedCategories: data.blockedCategories || {},
           blocks: { ...EMPTY_WORKSHOP_BLOCKS, ...(data.blocks || {}) },
           ordersBlockedUntil: data.ordersBlockedUntil || '',
+          ordersDisabled: data.ordersDisabled === true,
           messageTemplate: data.messageTemplate || null,
           categoryHours: {
             categories: data.categoryHours?.categories || {},
@@ -250,8 +274,23 @@ export function KitchenBlocksProvider({ children }: { children: ReactNode }) {
       soldOutReasonFor,
       soldOutLinesIn: <T extends SoldOutLineItem>(items: readonly T[]) =>
         findSoldOutLines(state.soldOut, items),
+      ordersDisabled: state.ordersDisabled,
+      ordersDisabledNoticeOpen,
+      showOrdersDisabledNotice,
+      closeOrdersDisabledNotice,
+      markOrdersDisabled,
     };
-  }, [state, now, blockedWorkshopFor, scheduleClosureFor, soldOutReasonFor]);
+  }, [
+    state,
+    now,
+    blockedWorkshopFor,
+    scheduleClosureFor,
+    soldOutReasonFor,
+    ordersDisabledNoticeOpen,
+    showOrdersDisabledNotice,
+    closeOrdersDisabledNotice,
+    markOrdersDisabled,
+  ]);
 
   return (
     <KitchenBlocksContext.Provider value={value}>

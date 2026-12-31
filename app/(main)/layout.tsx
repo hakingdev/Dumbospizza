@@ -1,6 +1,7 @@
 import { Header } from '../../components/header';
 import { Footer } from '../../components/footer';
 import CookieConsent from '../../components/CookieConsent';
+import OrdersDisabledModal from '../../components/OrdersDisabledModal';
 import PromotionsModal from '../../components/promotions/PromotionsModal';
 import PromotionOfferManager from '../../components/promotions/PromotionOfferManager';
 import GiftThresholdReminder from '../../components/promotions/GiftThresholdReminder';
@@ -19,6 +20,7 @@ export default function MainLayout({
       </main>
       <Footer />
       <CookieConsent />
+      <OrdersDisabledModal />
       <PromotionsModal />
       <PromotionOfferManager />
       <GiftThresholdReminder />
