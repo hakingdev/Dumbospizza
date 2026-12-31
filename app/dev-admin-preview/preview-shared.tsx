@@ -376,9 +376,19 @@ function shouldFail(url: string): boolean {
   return FAIL_ROUTES.some(([key, test]) => targets.has(key) && test(path));
 }
 
+/** Выключатель приёма: в превью переключается только в памяти вкладки. */
+let mockIntake = { disabled: false, changedAt: null as string | null };
+
 function matchMock(url: string, method: string): unknown | null {
   const path = url.replace(/^https?:\/\/[^/]+/, '');
   if (!path.startsWith('/api/')) return null;
+
+  if (path.startsWith('/api/settings/orders-intake')) {
+    if (method === 'POST') {
+      mockIntake = { disabled: !mockIntake.disabled, changedAt: new Date().toISOString() };
+    }
+    return { success: true, intake: mockIntake };
+  }
 
   // Любые мутации из превью не доходят до сервера
   if (method !== 'GET') return { success: true };

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { AnimatePresence, motion, useAnimationControls, useReducedMotion } from 'motion/react';
 import { Check, ChevronLeft, ChevronRight, Plus, ShoppingCart, X } from 'lucide-react';
 import { useCart } from '../../lib/contexts/CartContext';
+import { useKitchenBlocks } from '../../lib/contexts/KitchenBlocksContext';
 import { normalizeObjectId } from '../../lib/normalize-id';
 import { MINI_BOX_SLOTS, isMiniSize } from '../../lib/mini-pizza-box';
 import { SafeImage } from '../SafeImage';
@@ -72,6 +73,7 @@ function PizzaDisc({ sort, className }: { sort: MiniSort; className?: string }) 
 
 export function MiniPizzaBoxBuilder({ isOpen, onClose, product }: MiniPizzaBoxBuilderProps) {
   const { addItem } = useCart();
+  const { ordersDisabled, showOrdersDisabledNotice } = useKitchenBlocks();
   const reduceMotion = useReducedMotion();
 
   const [sorts, setSorts] = useState<MiniSort[]>([]);
@@ -215,6 +217,11 @@ export function MiniPizzaBoxBuilder({ isOpen, onClose, product }: MiniPizzaBoxBu
 
   const handleAddToCart = (e: React.MouseEvent<HTMLButtonElement>) => {
     if (!complete || added) return;
+    // Приём заказов выключен в админке — в корзину ничего не кладём.
+    if (ordersDisabled) {
+      showOrdersDisabledNotice();
+      return;
+    }
     const addButton = e.currentTarget;
     const boxId = `minibox-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     addItem({

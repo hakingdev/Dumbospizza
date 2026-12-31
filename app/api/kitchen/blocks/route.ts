@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { connectToDatabase } from '../../../../lib/models';
 import { getSetting, getMewsPosEnabled } from '../../../../lib/settings';
+import { ORDERS_INTAKE_KEY, readOrdersIntake } from '../../../../lib/orders/intake';
 import { getCategories } from '../../../../lib/db/utils';
 import { fetchMewsPosCategories } from '../../../../lib/mews-pos/sync';
 import { getCategoryHours } from '../../../../lib/categories/category-hours';
@@ -48,7 +49,8 @@ export async function GET() {
 
     // Стоп-лист: все available=false (не только из бота) + неактивные размеры
     // библиотеки (тот же 60-секундный кэш, что и гидрация товаров).
-    const [soldOutProducts, sizeVariations] = await Promise.all([
+    const [intakeSetting, soldOutProducts, sizeVariations] = await Promise.all([
+      getSetting(ORDERS_INTAKE_KEY),
       Product.find({ available: false }).select('available').lean(),
       readSizeVariationStates(),
     ]);
@@ -82,6 +84,8 @@ export async function GET() {
     return NextResponse.json(
       {
         success: true,
+        /** Приём выключен в админке до ручного включения (сильнее всего остального) */
+        ordersDisabled: readOrdersIntake(intakeSetting).disabled,
         /** Глобальный стоп приёма (сильнее цехов) */
         ordersBlockedUntil: isBlockActive(settings.ordersBlockedUntil, now)
           ? settings.ordersBlockedUntil

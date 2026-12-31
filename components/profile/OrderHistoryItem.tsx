@@ -13,6 +13,7 @@ import { useLanguage } from '../../lib/contexts/LanguageContext';
 import { loadTranslation } from '../../lib/i18n';
 import { repeatOrder } from '../../lib/api-client';
 import { useCart } from '../../lib/contexts/CartContext';
+import { useKitchenBlocks } from '../../lib/contexts/KitchenBlocksContext';
 import { isOnlinePaymentMethod } from '../../lib/orders/tax';
 import { downloadOrderInvoice } from '../../lib/orders/download-invoice';
 import { REPEAT_SKIPPED_STORAGE_KEY } from '../../lib/orders/repeat-notice';
@@ -37,6 +38,7 @@ export default function OrderHistoryItem({
   const [isDownloadingInvoice, setIsDownloadingInvoice] = useState(false);
   const [invoiceError, setInvoiceError] = useState<string | null>(null);
   const { addItem, clearCart } = useCart();
+  const { ordersDisabled, showOrdersDisabledNotice } = useKitchenBlocks();
 
   // Invoice (Rechnung) скачиваем только для онлайн-оплаченных заказов:
   // онлайн-метод + подтверждённая оплата. Для оплаты при получении кнопки нет.
@@ -105,6 +107,11 @@ export default function OrderHistoryItem({
 
   const handleRepeatOrder = async () => {
     if (isRepeating) return;
+    // Приём заказов выключен в админке — в корзину ничего не кладём.
+    if (ordersDisabled) {
+      showOrdersDisabledNotice();
+      return;
+    }
 
     setIsRepeating(true);
     setRepeatError(null);

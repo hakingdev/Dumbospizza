@@ -34,6 +34,12 @@ import {
 import { parseOrderClient } from '../../../lib/orders/order-client';
 import { claimPendingPrintOrders } from '../../../lib/orders/print-queue';
 import { getSetting } from '../../../lib/settings';
+import {
+  ORDERS_DISABLED_CODE,
+  ORDERS_DISABLED_MESSAGE,
+  ORDERS_INTAKE_KEY,
+  readOrdersIntake,
+} from '../../../lib/orders/intake';
 import { evaluateOrderHours } from '../../../lib/opening-schedule';
 import { scheduleClosedOrderMessage, type CategoryWindow } from '../../../lib/categories/availability';
 import { getCategoryHours, productScheduleClosure } from '../../../lib/categories/category-hours';
@@ -118,6 +124,14 @@ function toPublicOrderView(order: any) {
 export async function POST(request: NextRequest) {
   try {
     await connectToDatabase();
+
+    // Приём выключен в админке — отказ до любых других проверок, для всех клиентов.
+    if (readOrdersIntake(await getSetting(ORDERS_INTAKE_KEY)).disabled) {
+      return NextResponse.json(
+        { success: false, error: ORDERS_DISABLED_MESSAGE, code: ORDERS_DISABLED_CODE },
+        { status: 403 }
+      );
+    }
 
     // Parse the request body
     const orderData = await request.json();

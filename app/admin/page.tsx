@@ -3,8 +3,10 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, Pizza, ShoppingBag, MapPin, Users, Loader2 } from 'lucide-react';
+import { OrdersIntakeCard, useOrdersIntake } from '../../components/admin-v2/orders-intake-card';
 
 export default function AdminDashboard() {
+  const intake = useOrdersIntake();
   const [stats, setStats] = useState({
     totalOrders: 0,
     activeProducts: 0,
@@ -88,6 +90,10 @@ export default function AdminDashboard() {
         <div className="text-sm text-gray-500">
           {new Date().toLocaleDateString('de-DE', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
         </div>
+      </div>
+
+      <div className="mb-8">
+        <OrdersIntakeCard state={intake} />
       </div>
 
       {/* Stats Cards */}
